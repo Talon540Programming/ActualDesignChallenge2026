@@ -4,6 +4,8 @@
 
 package frc.robot;
 
+import edu.wpi.first.wpilibj.RobotBase;
+
 /**
  * The Constants class provides a convenient place for teams to hold robot-wide numerical or boolean
  * constants. This class should not be used for any other purpose. All constants should be declared
@@ -13,6 +15,30 @@ package frc.robot;
  * constants are needed, to reduce verbosity.
  */
 public final class Constants {
+  /**
+   * Which mode the code runs in. Set {@link #simMode} to REPLAY to replay a log in AdvantageScope
+   * instead of running the physics simulation.
+   */
+  public static enum Mode {
+    /** Running on a real robot. */
+    REAL,
+    /** Running a physics simulator. */
+    SIM,
+    /** Replaying from a log file. */
+    REPLAY
+  }
+
+  /** What the code does when it is not running on a real robot (SIM or REPLAY). */
+  public static final Mode simMode = Mode.SIM;
+
+  public static final Mode currentMode = RobotBase.isReal() ? Mode.REAL : simMode;
+
+  /** When true, LoggedTunableNumbers are published to NetworkTables and can be edited live. */
+  public static final boolean tuningMode = true;
+
+  /** Main loop period of TimedRobot / LoggedRobot. */
+  public static final double loopPeriodSecs = 0.02;
+
   public static class OperatorConstants {
     public static final int kDriverControllerPort = 0;
   }
