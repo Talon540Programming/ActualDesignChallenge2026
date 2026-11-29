@@ -4,19 +4,13 @@
 
 package frc.robot;
 
-import edu.wpi.first.wpilibj.GenericHID.RumbleType;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
-import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.Constants.OperatorConstants;
 import frc.robot.commands.Autos;
 import frc.robot.commands.ExampleCommand;
 import frc.robot.subsystems.ExampleSubsystem;
-import frc.robot.subsystems.intake.IntakeIO;
-import frc.robot.subsystems.intake.IntakeIOReal;
-import frc.robot.subsystems.intake.IntakeIOSim;
-import frc.robot.subsystems.intake.IntakeSubsystem;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
+import edu.wpi.first.wpilibj2.command.button.Trigger;
 
 /**
  * This class is where the bulk of the robot should be declared. Since Command-based is a
@@ -27,7 +21,6 @@ import frc.robot.subsystems.intake.IntakeSubsystem;
 public class RobotContainer {
   // The robot's subsystems and commands are defined here...
   private final ExampleSubsystem m_exampleSubsystem = new ExampleSubsystem();
-  private final IntakeSubsystem m_intake;
 
   // Replace with CommandPS4Controller or CommandJoystick if needed
   private final CommandXboxController m_driverController =
@@ -35,20 +28,6 @@ public class RobotContainer {
 
   /** The container for the robot. Contains subsystems, OI devices, and commands. */
   public RobotContainer() {
-    // Pick the IO implementation for the current mode.
-    switch (Constants.currentMode) {
-      case REAL:
-        m_intake = new IntakeSubsystem(new IntakeIOReal());
-        break;
-      case SIM:
-        m_intake = new IntakeSubsystem(new IntakeIOSim());
-        break;
-      default:
-        // Replay: inputs come from the log, so the IO does nothing.
-        m_intake = new IntakeSubsystem(new IntakeIO() {});
-        break;
-    }
-
     // Configure the trigger bindings
     configureBindings();
   }
@@ -70,19 +49,6 @@ public class RobotContainer {
     // Schedule `exampleMethodCommand` when the Xbox controller's B button is pressed,
     // cancelling on release.
     m_driverController.b().whileTrue(m_exampleSubsystem.exampleMethodCommand());
-
-    // Intake: hold to intake a ball (stops when the ball is detected), or to eject if one is held.
-    // TODO: the activation button is still undecided. Right bumper is a placeholder.
-    m_driverController.rightBumper().whileTrue(m_intake.intakeOrEjectCommand());
-
-    // Short rumble on the driver's controller when a ball is picked up.
-    m_intake
-        .hasBallTrigger()
-        .onTrue(
-            Commands.startEnd(
-                    () -> m_driverController.setRumble(RumbleType.kBothRumble, 1.0),
-                    () -> m_driverController.setRumble(RumbleType.kBothRumble, 0.0))
-                .withTimeout(0.3));
   }
 
   /**
