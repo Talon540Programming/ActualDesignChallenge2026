@@ -8,7 +8,13 @@ import frc.robot.Constants.OperatorConstants;
 import frc.robot.commands.Autos;
 import frc.robot.commands.ExampleCommand;
 import frc.robot.subsystems.ExampleSubsystem;
+import frc.robot.subsystems.intake.Intake;
+import frc.robot.subsystems.intake.IntakeIO;
+import frc.robot.subsystems.intake.IntakeIOSim;
+import frc.robot.subsystems.intake.IntakeIOTalonFX;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
 
@@ -21,6 +27,7 @@ import edu.wpi.first.wpilibj2.command.button.Trigger;
 public class RobotContainer {
   // The robot's subsystems and commands are defined here...
   private final ExampleSubsystem m_exampleSubsystem = new ExampleSubsystem();
+  private final Intake m_intake;
 
   // Replace with CommandPS4Controller or CommandJoystick if needed
   private final CommandXboxController m_driverController =
@@ -28,6 +35,25 @@ public class RobotContainer {
 
   /** The container for the robot. Contains subsystems, OI devices, and commands. */
   public RobotContainer() {
+    switch (Constants.currentMode) {
+      case REAL:
+        m_intake = new Intake(new IntakeIOTalonFX());
+        break;
+      case SIM:
+        IntakeIOSim intakeSim = new IntakeIOSim();
+        m_intake = new Intake(intakeSim);
+        // Dashboard button that puts a pretend football in the platform pocket.
+        SmartDashboard.putData(
+            "Sim/Place Football",
+            Commands.runOnce(intakeSim::placeFootball).ignoringDisable(true).withName("Place"));
+        break;
+      default:
+        // Replay: inputs come from the log, so the IO does nothing.
+        m_intake = new Intake(new IntakeIO() {});
+        break;
+    }
+    SmartDashboard.putData("Intake/Clear Football", m_intake.clearFootballCommand());
+
     // Configure the trigger bindings
     configureBindings();
   }
@@ -49,6 +75,9 @@ public class RobotContainer {
     // Schedule `exampleMethodCommand` when the Xbox controller's B button is pressed,
     // cancelling on release.
     m_driverController.b().whileTrue(m_exampleSubsystem.exampleMethodCommand());
+
+    // Hold right bumper to run the intake rollers; release to stop (brake).
+    m_driverController.rightBumper().whileTrue(m_intake.intakeCommand());
   }
 
   /**
