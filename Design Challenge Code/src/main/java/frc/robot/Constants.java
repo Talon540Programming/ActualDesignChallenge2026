@@ -16,4 +16,10 @@ public final class Constants {
   public static class OperatorConstants {
     public static final int kDriverControllerPort = 0;
   }
+
+  /**
+   * Lets LoggedTunableNumbers be edited live from NetworkTables. TODO set false for competition, so
+   * a stale dashboard value can never override a constant.
+   */
+  public static final boolean TUNING_MODE = true;
 }

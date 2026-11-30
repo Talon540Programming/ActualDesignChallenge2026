@@ -4,16 +4,19 @@
 
 package frc.robot;
 
-import edu.wpi.first.wpilibj.TimedRobot;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
+import org.littletonrobotics.junction.LoggedRobot;
+import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.networktables.NT4Publisher;
+import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 
 /**
  * The methods in this class are called automatically corresponding to each mode, as described in
  * the TimedRobot documentation. If you change the name of this class or the package after creating
  * this project, you must also update the Main.java file in the project.
  */
-public class Robot extends TimedRobot {
+public class Robot extends LoggedRobot {
   private Command m_autonomousCommand;
 
   private final RobotContainer m_robotContainer;
@@ -23,6 +26,18 @@ public class Robot extends TimedRobot {
    * initialization code.
    */
   public Robot() {
+    // ---- AdvantageKit logging. Must be set up before the robot loop starts. ----
+    Logger.recordMetadata("ProjectName", "DesignChallenge2026");
+    Logger.recordMetadata("TeamNumber", "540");
+
+    if (isReal()) {
+      Logger.addDataReceiver(new WPILOGWriter()); // USB stick on the roboRIO
+      Logger.addDataReceiver(new NT4Publisher()); // live to AdvantageScope
+    } else {
+      Logger.addDataReceiver(new NT4Publisher()); // sim: live only
+    }
+    Logger.start();
+
     // Instantiate our RobotContainer.  This will perform all our button bindings, and put our
     // autonomous chooser on the dashboard.
     m_robotContainer = new RobotContainer();
