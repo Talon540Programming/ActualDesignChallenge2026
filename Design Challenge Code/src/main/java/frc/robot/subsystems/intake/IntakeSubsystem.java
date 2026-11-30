@@ -29,13 +29,10 @@ public class IntakeSubsystem extends SubsystemBase {
   private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
 
   // ---------------- Tunable numbers (live in Elastic under Intake/Tuning) ----------------
-  private final LoggedTunableNumber kP = new LoggedTunableNumber("kP", IntakeConstants.DEFAULT_KP);
-  private final LoggedTunableNumber kS = new LoggedTunableNumber("kS", IntakeConstants.DEFAULT_KS);
-  private final LoggedTunableNumber kV = new LoggedTunableNumber("kV", IntakeConstants.DEFAULT_KV);
-  private final LoggedTunableNumber forwardRPM =
-      new LoggedTunableNumber("ForwardRPM", IntakeConstants.DEFAULT_FORWARD_RPM);
-  private final LoggedTunableNumber reverseRPM =
-      new LoggedTunableNumber("ReverseRPM", IntakeConstants.DEFAULT_REVERSE_RPM);
+  private final LoggedTunableNumber forwardVolts =
+      new LoggedTunableNumber("ForwardVolts", IntakeConstants.DEFAULT_FORWARD_VOLTS);
+  private final LoggedTunableNumber reverseVolts =
+      new LoggedTunableNumber("ReverseVolts", IntakeConstants.DEFAULT_REVERSE_VOLTS);
   private final LoggedTunableNumber jamCurrentAmps =
       new LoggedTunableNumber("JamCurrentAmps", IntakeConstants.DEFAULT_JAM_CURRENT_AMPS);
   private final LoggedTunableNumber jamRPM =
@@ -62,7 +59,7 @@ public class IntakeSubsystem extends SubsystemBase {
   private final Debouncer jamDebouncer =
       new Debouncer(IntakeConstants.DEFAULT_JAM_DEBOUNCE_SEC, Debouncer.DebounceType.kRising);
   private boolean jamDetected = false;
-  private double targetRPM = 0.0;
+  private double targetVolts = 0.0;
 
   public IntakeSubsystem(IntakeIO io) {
     this.io = io;
@@ -115,13 +112,10 @@ public class IntakeSubsystem extends SubsystemBase {
     io.updateInputs(inputs);
     Logger.processInputs("Intake", inputs);
 
-    // 2. Push any changed gains to the motor controller
-    updateGainsIfChanged();
-
-    // 3. Check for a jam (only while running forward)
+    // 2. Check for a jam (only while running forward)
     jamDetected = checkForJam();
 
-    // 4. Pick the next state, then drive the motor for that state
+    // 3. Pick the next state, then drive the motor for that state
     if (DriverStation.isDisabled()) {
       setState(IntakeState.IDLE); // always start fresh after being disabled
     } else {
@@ -129,28 +123,17 @@ public class IntakeSubsystem extends SubsystemBase {
     }
     applyOutput();
 
-    // 5. Remember button states so we can find new presses next loop
+    // 4. Remember button states so we can find new presses next loop
     lastForwardHeld = forwardHeld;
     lastReverseHeld = reverseHeld;
 
-    // 6. Log everything else
+    // 5. Log everything else
     logOutputs();
   }
 
   // ============================================================
   // Helpers
   // ============================================================
-
-  /** Applies new kP/kS/kV to the TalonFX as soon as any of them changes in Elastic. */
-  private void updateGainsIfChanged() {
-    // Call all three so each one updates its saved "last value"
-    boolean kPChanged = kP.hasChanged();
-    boolean kSChanged = kS.hasChanged();
-    boolean kVChanged = kV.hasChanged();
-    if (kPChanged || kSChanged || kVChanged) {
-      io.setGains(kP.get(), kS.get(), kV.get());
-    }
-  }
 
   /** True when current is high AND speed is low for longer than the debounce time. */
   private boolean checkForJam() {
@@ -247,40 +230,37 @@ public class IntakeSubsystem extends SubsystemBase {
   private void applyOutput() {
     switch (state) {
       case INTAKING:
-        targetRPM = forwardRPM.get();
+        targetVolts = forwardVolts.get();
         break;
       case UNJAMMING:
       case REVERSING:
-        targetRPM = -reverseRPM.get(); // reverse RPM is stored as a positive number
+        targetVolts = -reverseVolts.get(); // reverse voltage is stored as a positive number
         break;
       case IDLE:
       case STOPPED_JAMMED:
       default:
-        targetRPM = 0.0;
+        targetVolts = 0.0;
         break;
     }
 
-    if (targetRPM == 0.0) {
-      io.stop(); // coast instead of holding 0 RPM with the PID
+    if (targetVolts == 0.0) {
+      io.stop(); // coast to a stop
     } else {
-      io.setVelocityRPM(targetRPM);
+      io.setVoltage(targetVolts);
     }
   }
 
   /** Logs outputs so they show up in AdvantageScope and Elastic under Intake/. */
   private void logOutputs() {
     Logger.recordOutput("Intake/State", state);
-    Logger.recordOutput("Intake/TargetRPM", targetRPM);
+    Logger.recordOutput("Intake/TargetVolts", targetVolts);
     Logger.recordOutput("Intake/JamDetected", jamDetected);
     Logger.recordOutput("Intake/ForwardHeld", forwardHeld);
     Logger.recordOutput("Intake/ReverseHeld", reverseHeld);
 
     // Current value of every tunable number
-    Logger.recordOutput("Intake/Tuning/kP", kP.get());
-    Logger.recordOutput("Intake/Tuning/kS", kS.get());
-    Logger.recordOutput("Intake/Tuning/kV", kV.get());
-    Logger.recordOutput("Intake/Tuning/ForwardRPM", forwardRPM.get());
-    Logger.recordOutput("Intake/Tuning/ReverseRPM", reverseRPM.get());
+    Logger.recordOutput("Intake/Tuning/ForwardVolts", forwardVolts.get());
+    Logger.recordOutput("Intake/Tuning/ReverseVolts", reverseVolts.get());
     Logger.recordOutput("Intake/Tuning/JamCurrentAmps", jamCurrentAmps.get());
     Logger.recordOutput("Intake/Tuning/JamRPM", jamRPM.get());
     Logger.recordOutput("Intake/Tuning/JamDebounceSec", jamDebounceSec.get());

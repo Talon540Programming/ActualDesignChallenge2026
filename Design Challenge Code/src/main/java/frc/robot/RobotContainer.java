@@ -8,7 +8,7 @@ import frc.robot.Constants.OperatorConstants;
 import frc.robot.commands.Autos;
 import frc.robot.commands.ExampleCommand;
 import frc.robot.subsystems.ExampleSubsystem;
-import frc.robot.subsystems.intake.IntakeIO;
+import frc.robot.subsystems.intake.IntakeIOSim;
 import frc.robot.subsystems.intake.IntakeIOTalonFX;
 import frc.robot.subsystems.intake.IntakeSubsystem;
 import frc.robot.subsystems.intake.IntakeTester;
@@ -27,9 +27,9 @@ public class RobotContainer {
   // The robot's subsystems and commands are defined here...
   private final ExampleSubsystem m_exampleSubsystem = new ExampleSubsystem();
 
-  // Real Kraken on the robot; an empty IO in simulation so the code still runs without hardware
+  // Real Kraken on the robot; a physics-model Kraken in simulation
   private final IntakeSubsystem m_intake =
-      new IntakeSubsystem(RobotBase.isReal() ? new IntakeIOTalonFX() : new IntakeIO() {});
+      new IntakeSubsystem(RobotBase.isReal() ? new IntakeIOTalonFX() : new IntakeIOSim());
 
   // Test buttons for the intake on Elastic (only work in Test mode or with Intake/Test/Enabled on)
   private final IntakeTester m_intakeTester = new IntakeTester(m_intake);

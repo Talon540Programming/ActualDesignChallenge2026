@@ -13,7 +13,7 @@ public class LoggedTunableNumber {
   private double lastValue;
 
   /**
-   * @param name name shown in NetworkTables under the Intake/Tuning table, e.g. "kP"
+   * @param name name shown in NetworkTables under the Intake/Tuning table, e.g. "ForwardVolts"
    * @param defaultValue value to use until someone changes it (from IntakeConstants)
    */
   public LoggedTunableNumber(String name, double defaultValue) {

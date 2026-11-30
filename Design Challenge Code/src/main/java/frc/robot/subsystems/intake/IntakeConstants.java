@@ -25,17 +25,13 @@ public final class IntakeConstants {
   public static final double STATOR_CURRENT_LIMIT_AMPS = 80.0;
   public static final double SUPPLY_CURRENT_LIMIT_AMPS = 40.0;
 
-  // ---------------- Velocity gains (Slot 0) ----------------
-  // Phoenix 6 units: volts per rotation-per-second (rps)
-  public static final double DEFAULT_KP = 0.1; // volts per rps of error
-  public static final double DEFAULT_KS = 0.15; // volts to overcome friction
-  public static final double DEFAULT_KV = 0.12; // ~12 V / 100 rps (Kraken X60 free speed)
-
-  // ---------------- Speeds ----------------
-  // Kraken X60 free speed is about 6000 RPM, so aim slightly below it so the target is reachable.
-  public static final double DEFAULT_FORWARD_RPM = 5500.0;
-  // Reverse speed is stored as a positive magnitude; the subsystem makes it negative.
-  public static final double DEFAULT_REVERSE_RPM = 5500.0;
+  // ---------------- Output voltages ----------------
+  // Voltage control: the TalonFX applies this many volts no matter how charged the battery is.
+  // A Kraken X60 spins about 500 RPM per volt with no load, so 9 V is roughly 4500 RPM.
+  // Staying below 12 V leaves headroom for when the battery sags during a match.
+  public static final double DEFAULT_FORWARD_VOLTS = 9.0;
+  // Reverse voltage is stored as a positive magnitude; the subsystem makes it negative.
+  public static final double DEFAULT_REVERSE_VOLTS = 9.0;
 
   // ---------------- Jam detection ----------------
   public static final double DEFAULT_JAM_CURRENT_AMPS = 60.0; // stator current above this...
@@ -47,6 +43,10 @@ public final class IntakeConstants {
   // A jam within this many seconds after an unjam finishes counts as "jammed again"
   // and puts the intake in STOPPED_JAMMED instead of trying another unjam.
   public static final double DEFAULT_REJAM_WINDOW_SEC = 1.0;
+
+  // ---------------- Simulation ----------------
+  // Rotating inertia of the roller as seen by the motor. Guessed; bigger = slower spin-up in sim.
+  public static final double SIM_MOI_KG_M2 = 0.001;
 
   // ---------------- Signals ----------------
   public static final double SIGNAL_UPDATE_HZ = 50.0; // matches the 20 ms robot loop

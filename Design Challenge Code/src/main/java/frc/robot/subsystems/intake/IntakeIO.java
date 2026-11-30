@@ -22,11 +22,8 @@ public interface IntakeIO {
   /** Reads the latest sensor values into the inputs object. */
   default void updateInputs(IntakeIOInputs inputs) {}
 
-  /** Runs the motor at a velocity in RPM (negative = reverse). */
-  default void setVelocityRPM(double rpm) {}
-
-  /** Applies new velocity gains to the motor controller right away. */
-  default void setGains(double kP, double kS, double kV) {}
+  /** Applies a voltage to the motor (negative = reverse). */
+  default void setVoltage(double volts) {}
 
   /** Stops the motor. */
   default void stop() {}

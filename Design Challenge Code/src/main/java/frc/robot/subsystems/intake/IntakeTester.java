@@ -13,8 +13,8 @@ import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
  * Lets you test the intake from Elastic without a controller.
  *
  * <p>It does not drive the motor itself. It only "presses" the same forward/reverse buttons the
- * driver uses, so the real IntakeSubsystem state machine and its tunable numbers (ForwardRPM,
- * ReverseRPM, ...) are what actually get tested.
+ * driver uses, so the real IntakeSubsystem state machine and its tunable numbers (ForwardVolts,
+ * ReverseVolts, ...) are what actually get tested.
  *
  * <p>The test buttons only work while the robot is enabled AND (in Test mode OR the
  * Intake/Test/Enabled toggle is on), and never when connected to the FMS (a real match).
@@ -56,19 +56,19 @@ public class IntakeTester extends SubsystemBase {
   // Every test command requires this tester, so starting one cancels the one already running.
   // None of them require the intake itself, the same as the driver button commands.
 
-  /** Runs the intake forward at Intake/Tuning/ForwardRPM until stopped. */
+  /** Runs the intake forward at Intake/Tuning/ForwardVolts until stopped. */
   public Command forwardCommand() {
     return heldCommand(true).withName("IntakeTestForward");
   }
 
-  /** Runs the intake in reverse at Intake/Tuning/ReverseRPM until stopped. */
+  /** Runs the intake in reverse at Intake/Tuning/ReverseVolts until stopped. */
   public Command reverseCommand() {
     return heldCommand(false).withName("IntakeTestReverse");
   }
 
   /**
    * Runs the intake in reverse for Intake/Tuning/Test/UnjamTimeSec, then stops. This is the same
-   * motor output the automatic unjam uses (-ReverseRPM).
+   * motor output the automatic unjam uses (-ReverseVolts).
    */
   public Command unjamCommand() {
     // defer() so the timeout picks up the latest UnjamTimeSec each time the button is pressed

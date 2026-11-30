@@ -2,10 +2,9 @@ package frc.robot.subsystems.intake;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.StatusSignal;
-import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.controls.NeutralOut;
-import com.ctre.phoenix6.controls.VelocityVoltage;
+import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
@@ -22,7 +21,7 @@ public class IntakeIOTalonFX implements IntakeIO {
   private final TalonFX motor = new TalonFX(IntakeConstants.MOTOR_CAN_ID);
 
   // Control requests are created once and reused every loop
-  private final VelocityVoltage velocityRequest = new VelocityVoltage(0.0).withSlot(0);
+  private final VoltageOut voltageRequest = new VoltageOut(0.0);
   private final NeutralOut neutralRequest = new NeutralOut();
 
   // Status signals we read every loop
@@ -46,10 +45,6 @@ public class IntakeIOTalonFX implements IntakeIO {
     config.CurrentLimits.StatorCurrentLimitEnable = true;
     config.CurrentLimits.SupplyCurrentLimit = IntakeConstants.SUPPLY_CURRENT_LIMIT_AMPS;
     config.CurrentLimits.SupplyCurrentLimitEnable = true;
-
-    config.Slot0.kP = IntakeConstants.DEFAULT_KP;
-    config.Slot0.kS = IntakeConstants.DEFAULT_KS;
-    config.Slot0.kV = IntakeConstants.DEFAULT_KV;
 
     motor.getConfigurator().apply(config);
 
@@ -80,16 +75,9 @@ public class IntakeIOTalonFX implements IntakeIO {
   }
 
   @Override
-  public void setVelocityRPM(double rpm) {
-    // VelocityVoltage expects rotations per second
-    motor.setControl(velocityRequest.withVelocity(rpm / SECONDS_PER_MINUTE));
-  }
-
-  @Override
-  public void setGains(double kP, double kS, double kV) {
-    // Applying only Slot0Configs leaves the rest of the motor config untouched
-    Slot0Configs slot0 = new Slot0Configs().withKP(kP).withKS(kS).withKV(kV);
-    motor.getConfigurator().apply(slot0);
+  public void setVoltage(double volts) {
+    // VoltageOut compensates for battery sag, so 9 V is 9 V on a full or tired battery
+    motor.setControl(voltageRequest.withOutput(volts));
   }
 
   @Override
