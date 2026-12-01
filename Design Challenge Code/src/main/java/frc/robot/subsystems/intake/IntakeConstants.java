@@ -37,12 +37,42 @@ public final class IntakeConstants {
 
   public static final int ROLLER_CAN_ID = 20; // TODO
   public static final int PIVOT_CAN_ID = 21; // TODO
-  public static final int BEAM_BREAK_DIO_CHANNEL = 0; // TODO
 
-  /** Through-beam sensors usually pull the DIO LOW when broken, so raw get() reads false. */
-  public static final boolean BEAM_BREAK_INVERTED = true; // TODO verify with a ball in hand
+  // ===================== Ball detection (sensorless) =====================
 
-  public static final double BEAM_BREAK_DEBOUNCE_SEC = 0.06; // TODO
+  /*
+   * No beam break. A football in the rollers is a torque load: it drags the roller shaft down from
+   * its velocity setpoint, and the Slot 0 velocity PID answers by pushing more voltage at it. So a
+   * ball looks like LOW RPM *and* HIGH APPLIED VOLTAGE at the same time. Either signal alone is
+   * ambiguous -- spin-up is also low RPM and high voltage -- hence the AND, the startup delay, and
+   * the debounce.
+   *
+   * All four of these are LoggedTunableNumbers in Intake, under SmartDashboard/Tuning/Intake, so
+   * they can be dialled in from Elastic with the real mechanism in front of you. The defaults below
+   * are sized off the SIM's behaviour; see the TODOs.
+   */
+
+  /**
+   * Below this roller-shaft RPM, the rollers are considered bogged down. Must sit comfortably under
+   * the free-running speed the rollers actually settle at while intaking with nothing in them.
+   */
+  public static final double BALL_DETECT_RPM_THRESHOLD = 1000.0; // TODO measure free-running RPM
+
+  /**
+   * Above this applied voltage, the velocity loop is considered to be fighting something. Must sit
+   * comfortably ABOVE the voltage the loop uses to hold the setpoint unloaded -- which depends on
+   * {@link #ROLLER_KV}, so re-check this if kV changes.
+   */
+  public static final double BALL_DETECT_VOLTS_THRESHOLD = 8.5; // TODO measure unloaded volts
+
+  /**
+   * Ignore the detection condition for this long after the rollers start. Spin-up is low RPM at
+   * high voltage, i.e. indistinguishable from a ball, so it has to be masked out.
+   */
+  public static final double BALL_DETECT_STARTUP_DELAY_SEC = 0.30; // TODO
+
+  /** The condition must hold this long continuously before the ball is declared captured. */
+  public static final double BALL_DETECT_DEBOUNCE_SEC = 0.10; // TODO
 
   // ============ Future CANcoder on the pivot (drop-in later) ============
 
@@ -143,9 +173,17 @@ public final class IntakeConstants {
   /** Rollers + both plates + belts, referred to the roller shaft, kg*m^2. */
   public static final double SIM_ROLLER_MOI_KG_M2 = 0.004; // TODO
 
-  /** Default seconds of intaking before the sim fakes a ball. Tunable live at runtime. */
-  public static final double SIM_BALL_PICKUP_DELAY_SEC = 1.5;
-
-  /** Seconds of reverse rollers before the sim drops the ball. */
-  public static final double SIM_BALL_EJECT_SEC = 0.25;
+  /**
+   * Sim only: the football's drag on the rollers while the sim-ball button is held, expressed as an
+   * opposing voltage.
+   *
+   * <p>A constant opposing torque on a DC motor is equivalent to a constant voltage subtracted from
+   * what the motor sees, so {@link IntakeIOSim} just takes this off the commanded voltage before
+   * handing it to the FlywheelSim. Nothing fakes the detection: the RPM genuinely sags, the velocity
+   * PID genuinely pushes more voltage, and the subsystem's real detection code sees it.
+   *
+   * <p>Sized to drop the rollers from roughly 1700 RPM to roughly 500, and raise applied voltage
+   * from roughly 7 V to roughly 10 V -- either side of the thresholds above.
+   */
+  public static final double SIM_BALL_LOAD_VOLTS = 8.0;
 }

@@ -5,7 +5,6 @@
 package frc.robot.subsystems.intake;
 
 import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.filter.Debouncer;
 import edu.wpi.first.wpilibj.smartdashboard.Mechanism2d;
 import edu.wpi.first.wpilibj.smartdashboard.MechanismLigament2d;
 import edu.wpi.first.wpilibj.smartdashboard.MechanismRoot2d;
@@ -22,8 +21,14 @@ import org.littletonrobotics.junction.Logger;
  * <p>State machine in the style of Team 341: commands only ever set {@link #wantedState}, and
  * {@link #periodic()} resolves that into {@link #currentState} and applies outputs. Nothing writes
  * to the motors outside of {@code periodic()}.
+ *
+ * <p>There is no ball sensor. The football is detected from the rollers themselves -- see {@link
+ * #updateBallDetection(State)}.
  */
 public class Intake extends SubsystemBase {
+
+  /** Matches the robot loop period; the detection timers count loops, not wall clock. */
+  private static final double LOOP_PERIOD_SEC = 0.02;
 
   /** Used for both the wanted and the current state. */
   public enum State {
@@ -58,24 +63,52 @@ public class Intake extends SubsystemBase {
   private static final LoggedTunableNumber stowedAngleDeg =
       new LoggedTunableNumber("Intake/StowedAngleDeg", IntakeConstants.PIVOT_STOWED_ANGLE_DEG);
 
+  // Pivot Slot 0: gentle PositionVoltage. Gains are VOLTS per mechanism rotation of error.
   private static final LoggedTunableNumber slot0KP =
       new LoggedTunableNumber("Intake/PivotSlot0_kP", IntakeConstants.PIVOT_SLOT0_KP);
+  private static final LoggedTunableNumber slot0KI =
+      new LoggedTunableNumber("Intake/PivotSlot0_kI", IntakeConstants.PIVOT_SLOT0_KI);
   private static final LoggedTunableNumber slot0KD =
       new LoggedTunableNumber("Intake/PivotSlot0_kD", IntakeConstants.PIVOT_SLOT0_KD);
+  private static final LoggedTunableNumber slot0KG =
+      new LoggedTunableNumber("Intake/PivotSlot0_kG", IntakeConstants.PIVOT_SLOT0_KG);
+
+  // Pivot Slot 1: stiff PositionTorqueCurrentFOC. Gains are AMPS per mechanism rotation of error.
   private static final LoggedTunableNumber slot1KP =
       new LoggedTunableNumber("Intake/PivotSlot1_kP", IntakeConstants.PIVOT_SLOT1_KP);
+  private static final LoggedTunableNumber slot1KI =
+      new LoggedTunableNumber("Intake/PivotSlot1_kI", IntakeConstants.PIVOT_SLOT1_KI);
   private static final LoggedTunableNumber slot1KD =
       new LoggedTunableNumber("Intake/PivotSlot1_kD", IntakeConstants.PIVOT_SLOT1_KD);
+  private static final LoggedTunableNumber slot1KG =
+      new LoggedTunableNumber("Intake/PivotSlot1_kG", IntakeConstants.PIVOT_SLOT1_KG);
 
-  // Added beyond the requested list: the sim roller loop needs these to look right on screen.
+  // Roller velocity, Slot 0. kV especially: it sets how much of the job the feedforward does, and
+  // therefore where the ball-detection voltage threshold has to sit.
   private static final LoggedTunableNumber rollerKP =
       new LoggedTunableNumber("Intake/Roller_kP", IntakeConstants.ROLLER_KP);
+  private static final LoggedTunableNumber rollerKI =
+      new LoggedTunableNumber("Intake/Roller_kI", IntakeConstants.ROLLER_KI);
   private static final LoggedTunableNumber rollerKD =
       new LoggedTunableNumber("Intake/Roller_kD", IntakeConstants.ROLLER_KD);
+  private static final LoggedTunableNumber rollerKS =
+      new LoggedTunableNumber("Intake/Roller_kS", IntakeConstants.ROLLER_KS);
+  private static final LoggedTunableNumber rollerKV =
+      new LoggedTunableNumber("Intake/Roller_kV", IntakeConstants.ROLLER_KV);
 
-  /** Sim only: how long intaking runs before the fake beam break trips. */
-  private static final LoggedTunableNumber simBallDelaySec =
-      new LoggedTunableNumber("Intake/SimBallDelaySec", IntakeConstants.SIM_BALL_PICKUP_DELAY_SEC);
+  // ---- Sensorless ball detection. All four are live-editable from Elastic while testing. ----
+  private static final LoggedTunableNumber ballDetectRpmThreshold =
+      new LoggedTunableNumber(
+          "Intake/BallDetectRpmThreshold", IntakeConstants.BALL_DETECT_RPM_THRESHOLD);
+  private static final LoggedTunableNumber ballDetectVoltsThreshold =
+      new LoggedTunableNumber(
+          "Intake/BallDetectVoltsThreshold", IntakeConstants.BALL_DETECT_VOLTS_THRESHOLD);
+  private static final LoggedTunableNumber ballDetectStartupDelaySec =
+      new LoggedTunableNumber(
+          "Intake/BallDetectStartupDelaySec", IntakeConstants.BALL_DETECT_STARTUP_DELAY_SEC);
+  private static final LoggedTunableNumber ballDetectDebounceSec =
+      new LoggedTunableNumber(
+          "Intake/BallDetectDebounceSec", IntakeConstants.BALL_DETECT_DEBOUNCE_SEC);
 
   // ------------------------- state -------------------------
   private final IntakeIO io;
@@ -84,9 +117,17 @@ public class Intake extends SubsystemBase {
   private State wantedState = State.STOWED;
   private State currentState = State.STOWED;
 
-  private final Debouncer beamBreakDebouncer =
-      new Debouncer(IntakeConstants.BEAM_BREAK_DEBOUNCE_SEC, Debouncer.DebounceType.kBoth);
+  /** Latched: the stall signature disappears the moment we stop intaking, the ball does not. */
   private boolean ballDetected = false;
+
+  private double rollerRunSeconds = 0.0;
+  private double detectSeconds = 0.0;
+  private boolean detectSignature = false;
+  private double detectRpm = 0.0;
+  private double detectVolts = 0.0;
+
+  /** Sim only: forwarded to the IO in {@code periodic()} like every other IO write. */
+  private boolean simBallLoadRequested = false;
 
   private double pivotTargetDeg = IntakeConstants.PIVOT_STOWED_ANGLE_DEG;
   private boolean usingStiffSlot = false;
@@ -118,21 +159,29 @@ public class Intake extends SubsystemBase {
     io.updateInputs(inputs);
     Logger.processInputs("Intake", inputs);
 
-    ballDetected = beamBreakDebouncer.calculate(inputs.beamBreakTripped);
+    // Deliberately before handleStateTransitions(): currentState is still last loop's value, and
+    // the inputs just read are the result of last loop's outputs, so the two line up.
+    updateBallDetection(currentState);
 
     pushTunables();
     currentState = handleStateTransitions();
     applyState(currentState);
 
-    // Lets IntakeIOSim fake the ball arriving. No-op on real hardware.
-    io.setSimIntaking(currentState == State.DEPLOYED_INTAKING);
+    // Sim-only football drag. No-op on real hardware.
+    io.setSimBallLoad(simBallLoadRequested);
 
     updateMechanism2d();
 
     Logger.recordOutput("Intake/WantedState", wantedState.toString());
     Logger.recordOutput("Intake/CurrentState", currentState.toString());
-    Logger.recordOutput("Intake/HasBall", ballDetected);
-    Logger.recordOutput("Intake/BeamBreakTripped", inputs.beamBreakTripped);
+    Logger.recordOutput("Intake/BallDetected", ballDetected);
+    Logger.recordOutput("Intake/BallDetect/RollerRPM", detectRpm);
+    Logger.recordOutput("Intake/BallDetect/RollerVolts", detectVolts);
+    Logger.recordOutput("Intake/BallDetect/RpmThreshold", ballDetectRpmThreshold.get());
+    Logger.recordOutput("Intake/BallDetect/VoltsThreshold", ballDetectVoltsThreshold.get());
+    Logger.recordOutput("Intake/BallDetect/SignaturePresent", detectSignature);
+    Logger.recordOutput("Intake/BallDetect/RollerRunSeconds", rollerRunSeconds);
+    Logger.recordOutput("Intake/BallDetect/DetectSeconds", detectSeconds);
     Logger.recordOutput("Intake/Pivot/AngleDegrees", inputs.pivotAngleDegrees);
     Logger.recordOutput("Intake/Pivot/TargetDegrees", pivotTargetDeg);
     Logger.recordOutput("Intake/Pivot/ErrorDegrees", pivotTargetDeg - inputs.pivotAngleDegrees);
@@ -140,6 +189,51 @@ public class Intake extends SubsystemBase {
     Logger.recordOutput("Intake/Pivot/AtTarget", atPivotTarget());
     Logger.recordOutput("Intake/Rollers/FastPlateRPM", getFastPlateRPM());
     Logger.recordOutput("Intake/Rollers/SlowPlateRPM", getSlowPlateRPM());
+  }
+
+  /**
+   * Sensorless football detection, replacing the beam break we do not have.
+   *
+   * <p>A ball in the rollers is a torque load. It drags the roller shaft below its velocity
+   * setpoint, and the Slot 0 velocity PID answers by raising its output voltage. So a captured ball
+   * reads as <b>low RPM and high applied voltage at the same time</b>.
+   *
+   * <p>Neither half works alone, and the AND is not enough either: roller spin-up is also low RPM at
+   * high voltage, which is exactly the false positive {@code startupDelay} exists to mask. The
+   * debounce then rejects momentary dips from a ball bouncing off the plates without being captured.
+   *
+   * <p>The result is <b>latched</b>. Once HOLDING drops the rollers to the gentle hold voltage the
+   * stall signature is gone, but the ball is not, so the latch is only cleared by an explicit
+   * OUTTAKING or STOWED request in {@link #handleStateTransitions()}.
+   *
+   * @param activeState the state whose outputs produced the readings now in {@code inputs}
+   */
+  private void updateBallDetection(State activeState) {
+    // Magnitudes, so an inverted roller cannot silently disable detection.
+    detectRpm = Math.abs(inputs.rollerVelocityRPM);
+    detectVolts = Math.abs(inputs.rollerAppliedVolts);
+
+    if (activeState != State.DEPLOYED_INTAKING) {
+      rollerRunSeconds = 0.0;
+      detectSeconds = 0.0;
+      detectSignature = false;
+      return;
+    }
+
+    rollerRunSeconds += LOOP_PERIOD_SEC;
+    detectSignature =
+        rollerRunSeconds >= ballDetectStartupDelaySec.get()
+            && detectRpm < ballDetectRpmThreshold.get()
+            && detectVolts > ballDetectVoltsThreshold.get();
+
+    if (!detectSignature) {
+      detectSeconds = 0.0;
+      return;
+    }
+    detectSeconds += LOOP_PERIOD_SEC;
+    if (detectSeconds >= ballDetectDebounceSec.get()) {
+      ballDetected = true;
+    }
   }
 
   /** Resolves wantedState into the state we actually run this loop. */
@@ -154,6 +248,8 @@ public class Intake extends SubsystemBase {
         return State.DEPLOYED_INTAKING;
 
       case OUTTAKING:
+        // Spitting it out: whatever we were holding is on its way out, so drop the latch.
+        ballDetected = false;
         return State.OUTTAKING;
 
       case HOLDING:
@@ -161,6 +257,8 @@ public class Intake extends SubsystemBase {
 
       case STOWED:
       default:
+        // Either nothing was captured, or the driver is declaring the intake empty.
+        ballDetected = false;
         return State.STOWED;
     }
   }
@@ -235,36 +333,38 @@ public class Intake extends SubsystemBase {
   private void pushTunables() {
     LoggedTunableNumber.ifChanged(
         hashCode(),
-        v ->
-            io.setRollerGains(
-                v[0],
-                IntakeConstants.ROLLER_KI,
-                v[1],
-                IntakeConstants.ROLLER_KS,
-                IntakeConstants.ROLLER_KV),
+        v -> io.setRollerGains(v[0], v[1], v[2], v[3], v[4]),
         rollerKP,
-        rollerKD);
+        rollerKI,
+        rollerKD,
+        rollerKS,
+        rollerKV);
     LoggedTunableNumber.ifChanged(
         hashCode(),
-        v ->
-            io.setPivotSlot0Gains(
-                v[0], IntakeConstants.PIVOT_SLOT0_KI, v[1], IntakeConstants.PIVOT_SLOT0_KG),
+        v -> io.setPivotSlot0Gains(v[0], v[1], v[2], v[3]),
         slot0KP,
-        slot0KD);
+        slot0KI,
+        slot0KD,
+        slot0KG);
     LoggedTunableNumber.ifChanged(
         hashCode(),
-        v ->
-            io.setPivotSlot1Gains(
-                v[0], IntakeConstants.PIVOT_SLOT1_KI, v[1], IntakeConstants.PIVOT_SLOT1_KG),
+        v -> io.setPivotSlot1Gains(v[0], v[1], v[2], v[3]),
         slot1KP,
-        slot1KD);
-    LoggedTunableNumber.ifChanged(hashCode(), v -> io.setSimBallDelay(v[0]), simBallDelaySec);
+        slot1KI,
+        slot1KD,
+        slot1KG);
+    // The ball-detection tunables are read straight out of periodic(), so there is nothing to push.
   }
 
   // ------------------------- public API -------------------------
 
   public void setWantedState(State state) {
     wantedState = state;
+  }
+
+  /** Sim only: hold a football against the rollers. No-op on real hardware. */
+  public void setSimBallLoad(boolean loaded) {
+    simBallLoadRequested = loaded;
   }
 
   public State getCurrentState() {
@@ -300,6 +400,22 @@ public class Intake extends SubsystemBase {
             () -> setWantedState(State.DEPLOYED_INTAKING),
             () -> setWantedState(hasBall() ? State.HOLDING : State.STOWED))
         .withName("DeployAndIntake");
+  }
+
+  /**
+   * Toggle form, for a single press-on/press-off button.
+   *
+   * <p>Ends on its own as soon as the ball is detected, which is what lets one button do both jobs:
+   * a second press cancels it (ending with no ball, so it stows), while a capture finishes it
+   * normally (ending with a ball, so it holds). Either way the end action runs, so the arm comes up
+   * both times.
+   *
+   * <p>Note that pressing this while already HOLDING a ball does nothing useful: the state machine
+   * sees the latch and returns to HOLDING immediately, so the command ends on its first loop.
+   * Outtake first to clear the latch.
+   */
+  public Command intakeToggleCommand() {
+    return deployAndIntakeCommand().until(this::hasBall).withName("IntakeToggle");
   }
 
   /** Hold: deploy and eject. Release: stow. */

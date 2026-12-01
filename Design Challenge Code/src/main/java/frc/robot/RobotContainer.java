@@ -6,6 +6,7 @@ package frc.robot;
 
 import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.Constants.OperatorConstants;
@@ -46,19 +47,33 @@ public class RobotContainer {
         .onTrue(new ExampleCommand(m_exampleSubsystem));
 
     // ---------------- Intake ----------------
-    // NOTE: the old example binding on b() was removed; B is the outtake button now.
+    // Button numbers are what matter here: the Sim GUI's Keyboard 0 maps buttons 1-4 to Z, X, C, V
+    // by default, and CommandXboxController names those a(), b(), x(), y(). So the keyboard letter
+    // in each comment below is just the default mapping of that button number.
 
-    // A / keyboard Z - hold to deploy and intake. Latches to HOLDING when the beam breaks.
-    m_driverController.a().whileTrue(m_intake.deployAndIntakeCommand());
+    // Button 1 / keyboard Z - TOGGLE. Press to deploy and intake, press again to stop and stow.
+    // Also ends itself the moment the ball is detected; see Intake#intakeToggleCommand().
+    m_driverController.a().toggleOnTrue(m_intake.intakeToggleCommand());
 
-    // B / keyboard X - hold to deploy and spit the football out.
+    // Button 2 / keyboard X - hold to deploy and spit the football out.
     m_driverController.b().whileTrue(m_intake.outtakeCommand());
 
-    // X / keyboard C - force back to stowed.
-    m_driverController.x().onTrue(m_intake.stowCommand());
+    // Button 3 / keyboard C - re-zero the pivot. Works while disabled, for the pit.
+    m_driverController.x().onTrue(m_intake.zeroPivotCommand());
 
-    // Y / keyboard V - re-zero the pivot. Works while disabled.
-    m_driverController.y().onTrue(m_intake.zeroPivotCommand());
+    // Button 4 / keyboard V - SIM ONLY: hold a football against the rollers so the real detection
+    // code has something real to detect. Deliberately requires no subsystem: requiring the Intake
+    // here would interrupt whichever intake command is running, which is the one thing this button
+    // must not do.
+    if (RobotBase.isSimulation()) {
+      m_driverController
+          .y()
+          .whileTrue(
+              Commands.startEnd(
+                      () -> m_intake.setSimBallLoad(true), () -> m_intake.setSimBallLoad(false))
+                  .ignoringDisable(true)
+                  .withName("SimBallLoad"));
+    }
   }
 
   /**

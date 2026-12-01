@@ -32,10 +32,12 @@ public class Robot extends LoggedRobot {
 
     if (isReal()) {
       Logger.addDataReceiver(new WPILOGWriter()); // USB stick on the roboRIO
-      Logger.addDataReceiver(new NT4Publisher()); // live to AdvantageScope
     } else {
-      Logger.addDataReceiver(new NT4Publisher()); // sim: live only
+      // Sim: write into logs/ next to the project so a run can be reopened in AdvantageScope after
+      // the sim is closed. Without this, closing the sim loses the trace.
+      Logger.addDataReceiver(new WPILOGWriter("logs"));
     }
+    Logger.addDataReceiver(new NT4Publisher()); // live to AdvantageScope, real and sim
     Logger.start();
 
     // Instantiate our RobotContainer.  This will perform all our button bindings, and put our

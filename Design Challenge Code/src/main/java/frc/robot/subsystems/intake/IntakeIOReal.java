@@ -23,15 +23,16 @@ import edu.wpi.first.units.measure.AngularVelocity;
 import edu.wpi.first.units.measure.Current;
 import edu.wpi.first.units.measure.Temperature;
 import edu.wpi.first.units.measure.Voltage;
-import edu.wpi.first.wpilibj.DigitalInput;
 
-/** Two Kraken X60s on Phoenix 6, plus a beam break on a DIO port. */
+/**
+ * Two Kraken X60s on Phoenix 6. No ball sensor: the subsystem detects the football from roller RPM
+ * and applied voltage, both of which are already in the inputs below.
+ */
 public class IntakeIOReal implements IntakeIO {
   private static final CANBus CAN_BUS = new CANBus(IntakeConstants.CAN_BUS_NAME);
 
   private final TalonFX roller = new TalonFX(IntakeConstants.ROLLER_CAN_ID, CAN_BUS);
   private final TalonFX pivot = new TalonFX(IntakeConstants.PIVOT_CAN_ID, CAN_BUS);
-  private final DigitalInput beamBreak = new DigitalInput(IntakeConstants.BEAM_BREAK_DIO_CHANNEL);
 
   // ---- TODO CANcoder drop-in: uncomment this field, then flip PIVOT_USE_CANCODER true ----
   // private final CANcoder pivotEncoder =
@@ -225,9 +226,6 @@ public class IntakeIOReal implements IntakeIO {
     inputs.pivotStatorCurrentAmps = pivotStatorCurrent.getValueAsDouble();
     inputs.pivotSupplyCurrentAmps = pivotSupplyCurrent.getValueAsDouble();
     inputs.pivotTempCelsius = pivotTemp.getValueAsDouble();
-
-    inputs.beamBreakTripped =
-        IntakeConstants.BEAM_BREAK_INVERTED ? !beamBreak.get() : beamBreak.get();
   }
 
   @Override

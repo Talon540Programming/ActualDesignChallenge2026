@@ -11,11 +11,15 @@ import edu.wpi.first.math.system.plant.LinearSystemId;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.simulation.FlywheelSim;
 import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
-import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
 
 /**
  * Physics sim for the intake: a gravity-loaded {@link SingleJointedArmSim} for the pivot and a
- * {@link FlywheelSim} for the rollers, plus a faked beam break.
+ * {@link FlywheelSim} for the rollers.
+ *
+ * <p>Ball note: there is no fake sensor and no fake detection here. {@link #setSimBallLoad(boolean)}
+ * adds drag to the roller FlywheelSim, which really does pull the measured RPM down and really does
+ * make the velocity PID raise its output voltage. The subsystem's own detection code then fires off
+ * those two signals, exactly as it will on the real robot.
  *
  * <p>Gains note: the real Slot 1 uses PositionTorqueCurrentFOC, whose gains are in AMPS. This sim
  * drives the arm with voltage only, so it always uses the Slot 0 (voltage) gains. The subsystem
@@ -47,10 +51,6 @@ public class IntakeIOSim implements IntakeIO {
               IntakeConstants.ROLLER_GEAR_RATIO),
           ROLLER_GEARBOX);
 
-  /** Dashboard toggle to trip the beam break by hand during the demo. */
-  private final LoggedNetworkBoolean forceBall =
-      new LoggedNetworkBoolean("/SmartDashboard/Intake/SimForceBall", false);
-
   // Closed loops run in mechanism units (rotations, rot/s) so gains match the real robot.
   private final PIDController pivotController =
       new PIDController(
@@ -74,11 +74,8 @@ public class IntakeIOSim implements IntakeIO {
   private double rollerAppliedVolts = 0.0;
   private double rollerPositionRotations = 0.0;
 
-  private boolean simIntaking = false;
-  private double simBallDelaySec = IntakeConstants.SIM_BALL_PICKUP_DELAY_SEC;
-  private double intakingTimer = 0.0;
-  private double ejectTimer = 0.0;
-  private boolean ballLatched = false;
+  /** True while the sim-ball button is held: a football is being dragged through the rollers. */
+  private boolean simBallLoad = false;
 
   @Override
   public void updateInputs(IntakeIOInputs inputs) {
@@ -106,11 +103,16 @@ public class IntakeIOSim implements IntakeIO {
               -BATTERY_VOLTS,
               BATTERY_VOLTS);
     }
-    rollerSim.setInputVoltage(rollerAppliedVolts);
+    // The football is a torque disturbance, which for a DC motor is equivalent to a voltage
+    // subtracted from what the motor sees. Capped at the drive voltage so drag can only slow the
+    // rollers down, never spin them backwards -- otherwise the gentle HOLDING voltage would get
+    // dragged into reverse. Note that rollerAppliedVolts, which is what the subsystem reads, still
+    // reports what the controller commanded: that divergence is the whole detection signal.
+    double loadVolts = Math.min(simBallLoad ? IntakeConstants.SIM_BALL_LOAD_VOLTS : 0.0,
+        Math.abs(rollerAppliedVolts));
+    rollerSim.setInputVoltage(rollerAppliedVolts - Math.signum(rollerAppliedVolts) * loadVolts);
     rollerSim.update(LOOP_PERIOD_SEC);
     rollerPositionRotations += (rollerSim.getAngularVelocityRPM() / 60.0) * LOOP_PERIOD_SEC;
-
-    updateFakeBall();
 
     inputs.rollerConnected = true;
     inputs.rollerVelocityRPM = rollerSim.getAngularVelocityRPM();
@@ -129,43 +131,11 @@ public class IntakeIOSim implements IntakeIO {
     inputs.pivotStatorCurrentAmps = Math.abs(pivotSim.getCurrentDrawAmps());
     inputs.pivotSupplyCurrentAmps = Math.abs(pivotSim.getCurrentDrawAmps());
     inputs.pivotTempCelsius = 25.0;
-
-    inputs.beamBreakTripped = ballLatched || forceBall.get();
-  }
-
-  /**
-   * Fakes the beam break: after {@code simBallDelaySec} of being in DEPLOYED_INTAKING, pretend the
-   * football got sucked in. Running the rollers backwards drops it again.
-   */
-  private void updateFakeBall() {
-    if (!ballLatched && simIntaking) {
-      intakingTimer += LOOP_PERIOD_SEC;
-      ejectTimer = 0.0;
-      if (intakingTimer >= simBallDelaySec) {
-        ballLatched = true;
-        intakingTimer = 0.0;
-      }
-    } else if (ballLatched && rollerSim.getAngularVelocityRPM() < -200.0) {
-      ejectTimer += LOOP_PERIOD_SEC;
-      intakingTimer = 0.0;
-      if (ejectTimer >= IntakeConstants.SIM_BALL_EJECT_SEC) {
-        ballLatched = false;
-        ejectTimer = 0.0;
-      }
-    } else {
-      intakingTimer = 0.0;
-      ejectTimer = 0.0;
-    }
   }
 
   @Override
-  public void setSimIntaking(boolean intaking) {
-    simIntaking = intaking;
-  }
-
-  @Override
-  public void setSimBallDelay(double seconds) {
-    simBallDelaySec = seconds;
+  public void setSimBallLoad(boolean loaded) {
+    simBallLoad = loaded;
   }
 
   @Override

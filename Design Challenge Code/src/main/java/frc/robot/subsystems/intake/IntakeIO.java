@@ -33,9 +33,6 @@ public interface IntakeIO {
     public double pivotStatorCurrentAmps = 0.0;
     public double pivotSupplyCurrentAmps = 0.0;
     public double pivotTempCelsius = 0.0;
-
-    // ---- Sensors ----
-    public boolean beamBreakTripped = false;
   }
 
   /** Read all hardware into {@code inputs}. Called first thing every loop. */
@@ -81,9 +78,10 @@ public interface IntakeIO {
 
   // ------------- simulation hooks (no-ops on real hardware) -------------
 
-  /** Tells the sim we are actively intaking, so it can fake a ball arriving. */
-  default void setSimIntaking(boolean intaking) {}
-
-  /** Live-tunable fake-pickup delay, pushed down from the subsystem. */
-  default void setSimBallDelay(double seconds) {}
+  /**
+   * Sim only: puts a football's worth of drag on the rollers, so the RPM really sags and the
+   * velocity loop really pushes more voltage. The detection itself is never faked -- the subsystem
+   * runs the same code it runs on the real robot.
+   */
+  default void setSimBallLoad(boolean loaded) {}
 }
