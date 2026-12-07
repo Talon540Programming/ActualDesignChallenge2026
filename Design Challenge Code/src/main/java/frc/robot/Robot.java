@@ -39,7 +39,9 @@ public class Robot extends LoggedRobot {
         break;
 
       case SIM:
-        // Physics simulation: publish to NetworkTables so AdvantageScope can connect live.
+        // Physics simulation: save a log to the project's "logs" folder so runs can be reopened in
+        // AdvantageScope, and publish to NetworkTables so AdvantageScope can connect live.
+        Logger.addDataReceiver(new WPILOGWriter("logs"));
         Logger.addDataReceiver(new NT4Publisher());
         break;
 
@@ -88,7 +90,7 @@ public class Robot extends LoggedRobot {
   public void autonomousInit() {
     m_autonomousCommand = m_robotContainer.getAutonomousCommand();
 
-    // schedule the autonomous command (example)
+    // schedule the autonomous command
     if (m_autonomousCommand != null) {
       CommandScheduler.getInstance().schedule(m_autonomousCommand);
     }

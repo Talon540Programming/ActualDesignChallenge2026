@@ -6,10 +6,9 @@ import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.StatusSignal;
-import com.ctre.phoenix6.configs.Slot0Configs;
+import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.controls.NeutralOut;
-import com.ctre.phoenix6.controls.VelocityVoltage;
 import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
@@ -23,7 +22,6 @@ import edu.wpi.first.units.measure.Voltage;
 /** Real intake hardware: one Kraken X44 on a TalonFX, using its built-in encoder. */
 public class IntakeIOTalonFX implements IntakeIO {
   private final TalonFX talon = new TalonFX(CAN_ID, new CANBus(CAN_BUS));
-  private final TalonFXConfiguration config = new TalonFXConfiguration();
 
   private final StatusSignal<AngularVelocity> velocity = talon.getVelocity();
   private final StatusSignal<Angle> position = talon.getPosition();
@@ -31,12 +29,41 @@ public class IntakeIOTalonFX implements IntakeIO {
   private final StatusSignal<Current> statorCurrent = talon.getStatorCurrent();
   private final StatusSignal<Current> supplyCurrent = talon.getSupplyCurrent();
   private final StatusSignal<Temperature> temp = talon.getDeviceTemp();
+  private final StatusSignal<Voltage> supplyVoltage = talon.getSupplyVoltage();
+  private final StatusSignal<AngularVelocity> rotorVelocity = talon.getRotorVelocity();
+  private final StatusSignal<Boolean> statorLimitFault = talon.getFault_StatorCurrLimit();
 
-  private final VelocityVoltage velocityRequest = new VelocityVoltage(0.0).withSlot(0);
+  private final StatusSignal<Boolean> hardwareFault = talon.getFault_Hardware();
+  private final StatusSignal<Boolean> overTempFault = talon.getFault_DeviceTemp();
+  private final StatusSignal<Boolean> undervoltageFault = talon.getFault_Undervoltage();
+  private final StatusSignal<Boolean> bootDuringEnableFault = talon.getFault_BootDuringEnable();
+
+  /** Signals graphed during a run. */
+  private final BaseStatusSignal[] fastSignals = {
+    velocity,
+    position,
+    appliedVolts,
+    statorCurrent,
+    supplyCurrent,
+    temp,
+    supplyVoltage,
+    rotorVelocity,
+    statorLimitFault
+  };
+
+  /** Faults change rarely, so they update slower to save CAN bandwidth. */
+  private final BaseStatusSignal[] faultSignals = {
+    hardwareFault, overTempFault, undervoltageFault, bootDuringEnableFault
+  };
+
   private final VoltageOut voltageRequest = new VoltageOut(0.0);
   private final NeutralOut neutralRequest = new NeutralOut();
 
+  /** Kept so a new stator limit can be applied without resetting the other current-limit fields. */
+  private final CurrentLimitsConfigs currentLimits;
+
   public IntakeIOTalonFX() {
+    TalonFXConfiguration config = new TalonFXConfiguration();
     config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
     config.MotorOutput.Inverted =
         INVERTED ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
@@ -47,39 +74,37 @@ public class IntakeIOTalonFX implements IntakeIO {
     // Velocity and position are reported in roller rotations, not motor rotations.
     config.Feedback.SensorToMechanismRatio = GEAR_RATIO;
 
-    config.Slot0.kP = KP;
-    config.Slot0.kI = KI;
-    config.Slot0.kD = KD;
-    config.Slot0.kS = KS;
-    config.Slot0.kV = KV;
-
     for (int i = 0; i < 5; i++) {
       if (talon.getConfigurator().apply(config, 0.25).isOK()) break;
     }
+    currentLimits = config.CurrentLimits;
 
-    BaseStatusSignal.setUpdateFrequencyForAll(
-        50.0, velocity, position, appliedVolts, statorCurrent, supplyCurrent, temp);
+    BaseStatusSignal.setUpdateFrequencyForAll(50.0, fastSignals);
+    BaseStatusSignal.setUpdateFrequencyForAll(4.0, faultSignals);
     talon.optimizeBusUtilization();
   }
 
   @Override
   public void updateInputs(IntakeIOInputs inputs) {
-    StatusCode status =
-        BaseStatusSignal.refreshAll(
-            velocity, position, appliedVolts, statorCurrent, supplyCurrent, temp);
+    StatusCode fastStatus = BaseStatusSignal.refreshAll(fastSignals);
+    StatusCode faultStatus = BaseStatusSignal.refreshAll(faultSignals);
 
-    inputs.motorConnected = status.isOK();
+    inputs.motorConnected = fastStatus.isOK() && faultStatus.isOK();
     inputs.velocityRPM = velocity.getValueAsDouble() * 60.0;
     inputs.positionRotations = position.getValueAsDouble();
     inputs.appliedVolts = appliedVolts.getValueAsDouble();
     inputs.statorCurrentAmps = statorCurrent.getValueAsDouble();
     inputs.supplyCurrentAmps = supplyCurrent.getValueAsDouble();
     inputs.tempCelsius = temp.getValueAsDouble();
-  }
+    inputs.supplyVolts = supplyVoltage.getValueAsDouble();
+    // Rotor velocity isn't scaled by SensorToMechanismRatio, so this is the motor's own speed.
+    inputs.motorVelocityRPM = rotorVelocity.getValueAsDouble() * 60.0;
+    inputs.statorLimitActive = statorLimitFault.getValue();
 
-  @Override
-  public void setVelocity(double rpm) {
-    talon.setControl(velocityRequest.withVelocity(rpm / 60.0));
+    inputs.hardwareFault = hardwareFault.getValue();
+    inputs.overTempFault = overTempFault.getValue();
+    inputs.undervoltageFault = undervoltageFault.getValue();
+    inputs.bootDuringEnableFault = bootDuringEnableFault.getValue();
   }
 
   @Override
@@ -89,17 +114,13 @@ public class IntakeIOTalonFX implements IntakeIO {
 
   @Override
   public void stop() {
+    // Neutral output with brake mode configured, so the ball doesn't roll back out.
     talon.setControl(neutralRequest);
   }
 
   @Override
-  public void setPID(double kP, double kI, double kD, double kS, double kV) {
-    Slot0Configs slot0 = config.Slot0;
-    slot0.kP = kP;
-    slot0.kI = kI;
-    slot0.kD = kD;
-    slot0.kS = kS;
-    slot0.kV = kV;
-    talon.getConfigurator().apply(slot0);
+  public void setCurrentLimit(double amps) {
+    currentLimits.StatorCurrentLimit = amps;
+    talon.getConfigurator().apply(currentLimits);
   }
 }

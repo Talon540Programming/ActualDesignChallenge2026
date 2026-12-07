@@ -13,20 +13,31 @@ public interface IntakeIO {
     public double statorCurrentAmps = 0.0;
     public double supplyCurrentAmps = 0.0;
     public double tempCelsius = 0.0;
+    /** Battery voltage at the motor controller. Roller speed follows it under open-loop control. */
+    public double supplyVolts = 0.0;
+
+    /** Motor (rotor) speed. Equals velocityRPM x GEAR_RATIO; use it to check the gear ratio. */
+    public double motorVelocityRPM = 0.0;
+
+    /** True while the stator current limit is cutting motor output (stalled or jammed rollers). */
+    public boolean statorLimitActive = false;
+
+    // Motor controller faults.
+    public boolean hardwareFault = false;
+    public boolean overTempFault = false;
+    public boolean undervoltageFault = false;
+    public boolean bootDuringEnableFault = false;
   }
 
   /** Updates the set of loggable inputs. */
   public default void updateInputs(IntakeIOInputs inputs) {}
 
-  /** Closed-loop roller velocity. Positive = intake. */
-  public default void setVelocity(double rpm) {}
-
-  /** Open-loop voltage, for testing. Positive = intake. */
+  /** Open-loop voltage. Positive = intake. */
   public default void setVoltage(double volts) {}
 
   /** Stops the rollers (brake mode on real hardware). */
   public default void stop() {}
 
-  /** Sets the velocity gains, in volts per roller rotation/second. */
-  public default void setPID(double kP, double kI, double kD, double kS, double kV) {}
+  /** Sets the motor's stator current limit. */
+  public default void setCurrentLimit(double amps) {}
 }

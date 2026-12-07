@@ -18,20 +18,20 @@
               "topic": "/AdvantageKit/Intake/VelocityRPM",
               "period": 0.033,
               "data_type": "double",
-              "time_displayed": 5.0,
+              "time_displayed": 10.0,
               "min_value": 0.0,
-              "max_value": 1500.0
+              "max_value": 4000.0
             }
           },
           {
-            "title": "Setpoint (RPM)",
+            "title": "Requested Volts",
             "x": 512.0,
             "y": 0.0,
             "width": 256.0,
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/AdvantageKit/RealOutputs/Intake/SetpointRPM",
+              "topic": "/AdvantageKit/RealOutputs/Intake/RequestedVolts",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -79,139 +79,102 @@
             }
           },
           {
-            "title": "Tune: Setpoint RPM",
+            "title": "Tune: Intake Volts",
             "x": 0.0,
             "y": 256.0,
             "width": 256.0,
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/Tuning/Intake/VelocitySetpointRPM",
+              "topic": "/Tuning/Intake/Volts",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": true
             }
           },
           {
-            "title": "Tune: kP",
-            "x": 256.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Tuning/Intake/kP",
-              "period": 0.06,
-              "data_type": "double",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Tune: kI",
-            "x": 512.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Tuning/Intake/kI",
-              "period": 0.06,
-              "data_type": "double",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Tune: kD",
-            "x": 768.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Tuning/Intake/kD",
-              "period": 0.06,
-              "data_type": "double",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Tune: kS",
-            "x": 256.0,
+            "title": "Tune: Stator Limit (A)",
+            "x": 0.0,
             "y": 384.0,
             "width": 256.0,
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/Tuning/Intake/kS",
+              "topic": "/Tuning/Intake/StatorLimitAmps",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": true
             }
           },
           {
-            "title": "Tune: kV",
-            "x": 512.0,
-            "y": 384.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
+            "title": "Stator Current Graph (A)",
+            "x": 256.0,
+            "y": 256.0,
+            "width": 384.0,
+            "height": 256.0,
+            "type": "Graph",
             "properties": {
-              "topic": "/Tuning/Intake/kV",
-              "period": 0.06,
+              "topic": "/AdvantageKit/Intake/StatorCurrentAmps",
+              "period": 0.033,
               "data_type": "double",
-              "show_submit_button": true
+              "time_displayed": 10.0,
+              "min_value": -40.0,
+              "max_value": 40.0
+            }
+          },
+          {
+            "title": "Supply Current Graph (A)",
+            "x": 640.0,
+            "y": 256.0,
+            "width": 384.0,
+            "height": 256.0,
+            "type": "Graph",
+            "properties": {
+              "topic": "/AdvantageKit/Intake/SupplyCurrentAmps",
+              "period": 0.033,
+              "data_type": "double",
+              "time_displayed": 10.0,
+              "min_value": -40.0,
+              "max_value": 40.0
             }
           }
         ]
       }
     },
     {
-      "name": "Football",
+      "name": "Sim Football",
       "grid_layout": {
         "layouts": [],
         "containers": [
           {
-            "title": "Has Football",
+            "title": "Running",
             "x": 0.0,
             "y": 0.0,
             "width": 256.0,
-            "height": 256.0,
-            "type": "Boolean Box",
-            "properties": {
-              "topic": "/AdvantageKit/RealOutputs/Intake/HasFootball",
-              "period": 0.06,
-              "data_type": "boolean"
-            }
-          },
-          {
-            "title": "Current Spike (feeling it now)",
-            "x": 256.0,
-            "y": 0.0,
-            "width": 256.0,
             "height": 128.0,
             "type": "Boolean Box",
             "properties": {
-              "topic": "/AdvantageKit/RealOutputs/Intake/CurrentSpike",
+              "topic": "/AdvantageKit/RealOutputs/Intake/Running",
               "period": 0.06,
               "data_type": "boolean"
             }
           },
           {
-            "title": "Clear Football",
-            "x": 256.0,
+            "title": "Current Limit Active",
+            "x": 0.0,
             "y": 128.0,
             "width": 256.0,
             "height": 128.0,
-            "type": "Command",
+            "type": "Boolean Box",
             "properties": {
-              "topic": "/SmartDashboard/Intake/Clear Football",
+              "topic": "/AdvantageKit/Intake/StatorLimitActive",
               "period": 0.06,
-              "show_type": false
+              "data_type": "boolean"
             }
           },
           {
             "title": "Sim: Place Football",
-            "x": 512.0,
+            "x": 256.0,
             "y": 0.0,
             "width": 256.0,
             "height": 128.0,
@@ -224,7 +187,7 @@
           },
           {
             "title": "Sim: Football Waiting",
-            "x": 512.0,
+            "x": 256.0,
             "y": 128.0,
             "width": 256.0,
             "height": 128.0,
@@ -233,48 +196,6 @@
               "topic": "/AdvantageKit/RealOutputs/Intake/Sim/FootballWaiting",
               "period": 0.06,
               "data_type": "boolean"
-            }
-          },
-          {
-            "title": "Tune: Current Threshold (A)",
-            "x": 768.0,
-            "y": 0.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Tuning/Intake/FootballCurrentAmps",
-              "period": 0.06,
-              "data_type": "double",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Tune: Debounce (s)",
-            "x": 768.0,
-            "y": 128.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Tuning/Intake/FootballDebounceSecs",
-              "period": 0.06,
-              "data_type": "double",
-              "show_submit_button": true
-            }
-          },
-          {
-            "title": "Tune: Spin-up Ignore (s)",
-            "x": 768.0,
-            "y": 256.0,
-            "width": 256.0,
-            "height": 128.0,
-            "type": "Text Display",
-            "properties": {
-              "topic": "/Tuning/Intake/SpinUpIgnoreSecs",
-              "period": 0.06,
-              "data_type": "double",
-              "show_submit_button": true
             }
           },
           {
@@ -288,8 +209,8 @@
               "topic": "/AdvantageKit/Intake/StatorCurrentAmps",
               "period": 0.033,
               "data_type": "double",
-              "time_displayed": 5.0,
-              "min_value": 0.0,
+              "time_displayed": 10.0,
+              "min_value": -40.0,
               "max_value": 40.0
             }
           }
