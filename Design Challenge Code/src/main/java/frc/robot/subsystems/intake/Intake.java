@@ -4,7 +4,6 @@
 
 package frc.robot.subsystems.intake;
 
-import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.wpilibj.smartdashboard.Mechanism2d;
 import edu.wpi.first.wpilibj.smartdashboard.MechanismLigament2d;
 import edu.wpi.first.wpilibj.smartdashboard.MechanismRoot2d;
@@ -16,11 +15,15 @@ import frc.robot.util.LoggedTunableNumber;
 import org.littletonrobotics.junction.Logger;
 
 /**
- * Football intake: one roller motor (rollers + both guide plates on belts) and one pivot motor.
+ * Football intake: a single roller motor driving the roller hex shafts and, through belts at two
+ * different ratios, the pair of guide plates that turn the ball.
  *
- * <p>State machine in the style of Team 341: commands only ever set {@link #wantedState}, and
- * {@link #periodic()} resolves that into {@link #currentState} and applies outputs. Nothing writes
- * to the motors outside of {@code periodic()}.
+ * <p>The intake is <b>fixed to the frame</b> in the bottom position, so there is no pivot and no arm
+ * motion. Every state differs only in what the rollers are doing.
+ *
+ * <p>State machine in the style of Team 341: commands only ever set {@link #wantedState}, and {@link
+ * #periodic()} resolves that into {@link #currentState} and applies outputs. Nothing writes to the
+ * motor outside of {@code periodic()}.
  *
  * <p>There is no ball sensor. The football is detected from the rollers themselves -- see {@link
  * #updateBallDetection(State)}.
@@ -32,18 +35,17 @@ public class Intake extends SubsystemBase {
 
   /** Used for both the wanted and the current state. */
   public enum State {
-    /** Arm up, rollers off. */
-    STOWED,
-    /** Arm down, rollers pulling in. */
-    DEPLOYED_INTAKING,
-    /** Ball captured: arm stowed, rollers at a small hold voltage. */
+    /** Rollers off. */
+    IDLE,
+    /** Rollers pulling in. */
+    INTAKING,
+    /** Ball captured: rollers at a small hold voltage. */
     HOLDING,
-    /** Arm down, rollers reversed to eject. */
+    /** Rollers reversed slowly to eject. */
     OUTTAKING
   }
 
   // ---- Mechanism2d colors ----
-  private static final Color8Bit COLOR_ARM = new Color8Bit(140, 140, 150);
   private static final Color8Bit COLOR_IDLE = new Color8Bit(70, 70, 80);
   private static final Color8Bit COLOR_INTAKING = new Color8Bit(0, 220, 60);
   private static final Color8Bit COLOR_OUTTAKING = new Color8Bit(230, 40, 40);
@@ -58,30 +60,6 @@ public class Intake extends SubsystemBase {
       new LoggedTunableNumber("Intake/RollerOuttakeRPM", IntakeConstants.ROLLER_OUTTAKE_RPM);
   private static final LoggedTunableNumber rollerHoldVolts =
       new LoggedTunableNumber("Intake/RollerHoldVolts", IntakeConstants.ROLLER_HOLD_VOLTS);
-  private static final LoggedTunableNumber deployedAngleDeg =
-      new LoggedTunableNumber("Intake/DeployedAngleDeg", IntakeConstants.PIVOT_DEPLOYED_ANGLE_DEG);
-  private static final LoggedTunableNumber stowedAngleDeg =
-      new LoggedTunableNumber("Intake/StowedAngleDeg", IntakeConstants.PIVOT_STOWED_ANGLE_DEG);
-
-  // Pivot Slot 0: gentle PositionVoltage. Gains are VOLTS per mechanism rotation of error.
-  private static final LoggedTunableNumber slot0KP =
-      new LoggedTunableNumber("Intake/PivotSlot0_kP", IntakeConstants.PIVOT_SLOT0_KP);
-  private static final LoggedTunableNumber slot0KI =
-      new LoggedTunableNumber("Intake/PivotSlot0_kI", IntakeConstants.PIVOT_SLOT0_KI);
-  private static final LoggedTunableNumber slot0KD =
-      new LoggedTunableNumber("Intake/PivotSlot0_kD", IntakeConstants.PIVOT_SLOT0_KD);
-  private static final LoggedTunableNumber slot0KG =
-      new LoggedTunableNumber("Intake/PivotSlot0_kG", IntakeConstants.PIVOT_SLOT0_KG);
-
-  // Pivot Slot 1: stiff PositionTorqueCurrentFOC. Gains are AMPS per mechanism rotation of error.
-  private static final LoggedTunableNumber slot1KP =
-      new LoggedTunableNumber("Intake/PivotSlot1_kP", IntakeConstants.PIVOT_SLOT1_KP);
-  private static final LoggedTunableNumber slot1KI =
-      new LoggedTunableNumber("Intake/PivotSlot1_kI", IntakeConstants.PIVOT_SLOT1_KI);
-  private static final LoggedTunableNumber slot1KD =
-      new LoggedTunableNumber("Intake/PivotSlot1_kD", IntakeConstants.PIVOT_SLOT1_KD);
-  private static final LoggedTunableNumber slot1KG =
-      new LoggedTunableNumber("Intake/PivotSlot1_kG", IntakeConstants.PIVOT_SLOT1_KG);
 
   // Roller velocity, Slot 0. kV especially: it sets how much of the job the feedforward does, and
   // therefore where the ball-detection voltage threshold has to sit.
@@ -114,8 +92,8 @@ public class Intake extends SubsystemBase {
   private final IntakeIO io;
   private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
 
-  private State wantedState = State.STOWED;
-  private State currentState = State.STOWED;
+  private State wantedState = State.IDLE;
+  private State currentState = State.IDLE;
 
   /** Latched: the stall signature disappears the moment we stop intaking, the ball does not. */
   private boolean ballDetected = false;
@@ -129,27 +107,20 @@ public class Intake extends SubsystemBase {
   /** Sim only: forwarded to the IO in {@code periodic()} like every other IO write. */
   private boolean simBallLoadRequested = false;
 
-  private double pivotTargetDeg = IntakeConstants.PIVOT_STOWED_ANGLE_DEG;
-  private boolean usingStiffSlot = false;
-
   // ------------------------- Mechanism2d -------------------------
-  private final Mechanism2d mechanism = new Mechanism2d(1.6, 1.0);
-  private final MechanismRoot2d pivotRoot = mechanism.getRoot("PivotRoot", 0.85, 0.25);
-  private final MechanismLigament2d armLigament;
+  // Nothing moves on this mechanism now that the intake is frame-fixed, so the two ligaments are
+  // state indicators rather than a kinematic picture: a vertical bar coloured by roller state and a
+  // horizontal bar that fills in when a ball is on board.
+  private final Mechanism2d mechanism = new Mechanism2d(1.0, 0.6);
+  private final MechanismRoot2d root = mechanism.getRoot("IntakeRoot", 0.5, 0.15);
   private final MechanismLigament2d rollerLigament;
   private final MechanismLigament2d ballLigament;
 
   public Intake(IntakeIO io) {
     this.io = io;
 
-    armLigament =
-        pivotRoot.append(
-            new MechanismLigament2d(
-                "Arm", 0.45, IntakeConstants.PIVOT_STOWED_ANGLE_DEG, 10, COLOR_ARM));
-    // Child ligament angles are relative to the parent, so these ride along with the arm.
-    rollerLigament =
-        armLigament.append(new MechanismLigament2d("Roller", 0.14, -90, 22, COLOR_IDLE));
-    ballLigament = armLigament.append(new MechanismLigament2d("Ball", 0.10, 90, 26, COLOR_NO_BALL));
+    rollerLigament = root.append(new MechanismLigament2d("Rollers", 0.25, 90, 22, COLOR_IDLE));
+    ballLigament = root.append(new MechanismLigament2d("Ball", 0.18, 0, 26, COLOR_NO_BALL));
 
     SmartDashboard.putData("Intake/Mechanism", mechanism);
   }
@@ -182,11 +153,6 @@ public class Intake extends SubsystemBase {
     Logger.recordOutput("Intake/BallDetect/SignaturePresent", detectSignature);
     Logger.recordOutput("Intake/BallDetect/RollerRunSeconds", rollerRunSeconds);
     Logger.recordOutput("Intake/BallDetect/DetectSeconds", detectSeconds);
-    Logger.recordOutput("Intake/Pivot/AngleDegrees", inputs.pivotAngleDegrees);
-    Logger.recordOutput("Intake/Pivot/TargetDegrees", pivotTargetDeg);
-    Logger.recordOutput("Intake/Pivot/ErrorDegrees", pivotTargetDeg - inputs.pivotAngleDegrees);
-    Logger.recordOutput("Intake/Pivot/UsingStiffSlot", usingStiffSlot);
-    Logger.recordOutput("Intake/Pivot/AtTarget", atPivotTarget());
     Logger.recordOutput("Intake/Rollers/FastPlateRPM", getFastPlateRPM());
     Logger.recordOutput("Intake/Rollers/SlowPlateRPM", getSlowPlateRPM());
   }
@@ -204,7 +170,7 @@ public class Intake extends SubsystemBase {
    *
    * <p>The result is <b>latched</b>. Once HOLDING drops the rollers to the gentle hold voltage the
    * stall signature is gone, but the ball is not, so the latch is only cleared by an explicit
-   * OUTTAKING or STOWED request in {@link #handleStateTransitions()}.
+   * OUTTAKING or IDLE request in {@link #handleStateTransitions()}.
    *
    * @param activeState the state whose outputs produced the readings now in {@code inputs}
    */
@@ -213,7 +179,7 @@ public class Intake extends SubsystemBase {
     detectRpm = Math.abs(inputs.rollerVelocityRPM);
     detectVolts = Math.abs(inputs.rollerAppliedVolts);
 
-    if (activeState != State.DEPLOYED_INTAKING) {
+    if (activeState != State.INTAKING) {
       rollerRunSeconds = 0.0;
       detectSeconds = 0.0;
       detectSignature = false;
@@ -239,13 +205,13 @@ public class Intake extends SubsystemBase {
   /** Resolves wantedState into the state we actually run this loop. */
   private State handleStateTransitions() {
     switch (wantedState) {
-      case DEPLOYED_INTAKING:
+      case INTAKING:
         // The ball arriving is what ends intaking, so latch into HOLDING.
         if (ballDetected) {
           wantedState = State.HOLDING;
           return State.HOLDING;
         }
-        return State.DEPLOYED_INTAKING;
+        return State.INTAKING;
 
       case OUTTAKING:
         // Spitting it out: whatever we were holding is on its way out, so drop the latch.
@@ -255,23 +221,21 @@ public class Intake extends SubsystemBase {
       case HOLDING:
         return State.HOLDING;
 
-      case STOWED:
+      case IDLE:
       default:
         // Either nothing was captured, or the driver is declaring the intake empty.
         ballDetected = false;
-        return State.STOWED;
+        return State.IDLE;
     }
   }
 
   private void applyState(State state) {
     switch (state) {
-      case DEPLOYED_INTAKING:
-        commandPivotTo(deployedAngleDeg.get());
+      case INTAKING:
         io.setRollerVelocity(rollerIntakeRPM.get());
         break;
 
       case HOLDING:
-        commandPivotTo(stowedAngleDeg.get());
         double holdVolts = rollerHoldVolts.get();
         if (Math.abs(holdVolts) < 0.01) {
           io.stopRollers();
@@ -281,38 +245,20 @@ public class Intake extends SubsystemBase {
         break;
 
       case OUTTAKING:
-        commandPivotTo(deployedAngleDeg.get());
         io.setRollerVelocity(-Math.abs(rollerOuttakeRPM.get()));
         break;
 
-      case STOWED:
+      case IDLE:
       default:
-        commandPivotTo(stowedAngleDeg.get());
         io.stopRollers();
         break;
     }
   }
 
-  /**
-   * 341's two-slot handoff: drive with the gentle voltage slot while the arm is far away, then swap
-   * to the stiff torque-current slot for the last stretch so it settles hard and holds.
-   */
-  private void commandPivotTo(double degrees) {
-    pivotTargetDeg =
-        MathUtil.clamp(
-            degrees, IntakeConstants.PIVOT_MIN_ANGLE_DEG, IntakeConstants.PIVOT_MAX_ANGLE_DEG);
-    usingStiffSlot =
-        Math.abs(pivotTargetDeg - inputs.pivotAngleDegrees)
-            <= IntakeConstants.PIVOT_STIFF_SLOT_THRESHOLD_DEG;
-    io.setPivotAngle(pivotTargetDeg, usingStiffSlot);
-  }
-
   private void updateMechanism2d() {
-    armLigament.setAngle(inputs.pivotAngleDegrees);
-
     Color8Bit rollerColor;
     switch (currentState) {
-      case DEPLOYED_INTAKING:
+      case INTAKING:
         rollerColor = COLOR_INTAKING;
         break;
       case OUTTAKING:
@@ -339,21 +285,8 @@ public class Intake extends SubsystemBase {
         rollerKD,
         rollerKS,
         rollerKV);
-    LoggedTunableNumber.ifChanged(
-        hashCode(),
-        v -> io.setPivotSlot0Gains(v[0], v[1], v[2], v[3]),
-        slot0KP,
-        slot0KI,
-        slot0KD,
-        slot0KG);
-    LoggedTunableNumber.ifChanged(
-        hashCode(),
-        v -> io.setPivotSlot1Gains(v[0], v[1], v[2], v[3]),
-        slot1KP,
-        slot1KI,
-        slot1KD,
-        slot1KG);
-    // The ball-detection tunables are read straight out of periodic(), so there is nothing to push.
+    // The setpoint and ball-detection tunables are read straight out of periodic(), so there is
+    // nothing to push for those.
   }
 
   // ------------------------- public API -------------------------
@@ -375,15 +308,6 @@ public class Intake extends SubsystemBase {
     return ballDetected;
   }
 
-  public double getPivotAngleDegrees() {
-    return inputs.pivotAngleDegrees;
-  }
-
-  public boolean atPivotTarget() {
-    return Math.abs(pivotTargetDeg - inputs.pivotAngleDegrees)
-        <= IntakeConstants.PIVOT_TOLERANCE_DEG;
-  }
-
   public double getFastPlateRPM() {
     return inputs.rollerVelocityRPM / IntakeConstants.PLATE_FAST_PULLEY_RATIO;
   }
@@ -394,47 +318,36 @@ public class Intake extends SubsystemBase {
 
   // ------------------------- commands -------------------------
 
-  /** Hold: deploy and intake. Release: hold the ball if we got one, else stow. */
-  public Command deployAndIntakeCommand() {
+  /** Hold: run the rollers in. Release: hold the ball if we got one, else go idle. */
+  public Command intakeCommand() {
     return startEnd(
-            () -> setWantedState(State.DEPLOYED_INTAKING),
-            () -> setWantedState(hasBall() ? State.HOLDING : State.STOWED))
-        .withName("DeployAndIntake");
+            () -> setWantedState(State.INTAKING),
+            () -> setWantedState(hasBall() ? State.HOLDING : State.IDLE))
+        .withName("Intake");
   }
 
   /**
    * Toggle form, for a single press-on/press-off button.
    *
    * <p>Ends on its own as soon as the ball is detected, which is what lets one button do both jobs:
-   * a second press cancels it (ending with no ball, so it stows), while a capture finishes it
-   * normally (ending with a ball, so it holds). Either way the end action runs, so the arm comes up
-   * both times.
+   * a second press cancels it (ending with no ball, so it goes idle), while a capture finishes it
+   * normally (ending with a ball, so it holds).
    *
    * <p>Note that pressing this while already HOLDING a ball does nothing useful: the state machine
    * sees the latch and returns to HOLDING immediately, so the command ends on its first loop.
    * Outtake first to clear the latch.
    */
   public Command intakeToggleCommand() {
-    return deployAndIntakeCommand().until(this::hasBall).withName("IntakeToggle");
+    return intakeCommand().until(this::hasBall).withName("IntakeToggle");
   }
 
-  /** Hold: deploy and eject. Release: stow. */
+  /** Hold: reverse the rollers slowly to eject. Release: go idle. */
   public Command outtakeCommand() {
-    return startEnd(() -> setWantedState(State.OUTTAKING), () -> setWantedState(State.STOWED))
+    return startEnd(() -> setWantedState(State.OUTTAKING), () -> setWantedState(State.IDLE))
         .withName("Outtake");
   }
 
-  public Command stowCommand() {
-    return runOnce(() -> setWantedState(State.STOWED)).withName("Stow");
-  }
-
-  /**
-   * Re-zero the pivot, declaring the arm to be on the stow hard stop. Push the arm against that
-   * stop by hand first. Runs while disabled so you can do it in the pit.
-   */
-  public Command zeroPivotCommand() {
-    return runOnce(() -> io.zeroPivot(stowedAngleDeg.get()))
-        .ignoringDisable(true)
-        .withName("ZeroPivot");
+  public Command idleCommand() {
+    return runOnce(() -> setWantedState(State.IDLE)).withName("Idle");
   }
 }

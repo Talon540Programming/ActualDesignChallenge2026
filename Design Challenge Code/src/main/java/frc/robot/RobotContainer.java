@@ -50,16 +50,16 @@ public class RobotContainer {
     // Button numbers are what matter here: the Sim GUI's Keyboard 0 maps buttons 1-4 to Z, X, C, V
     // by default, and CommandXboxController names those a(), b(), x(), y(). So the keyboard letter
     // in each comment below is just the default mapping of that button number.
+    //
+    // Button 3 / keyboard C is deliberately unbound: it used to re-zero the pivot, and the intake is
+    // now frame-fixed with nothing to zero.
 
-    // Button 1 / keyboard Z - TOGGLE. Press to deploy and intake, press again to stop and stow.
+    // Button 1 / keyboard Z - TOGGLE. Press to start intaking, press again to stop and go idle.
     // Also ends itself the moment the ball is detected; see Intake#intakeToggleCommand().
     m_driverController.a().toggleOnTrue(m_intake.intakeToggleCommand());
 
-    // Button 2 / keyboard X - hold to deploy and spit the football out.
+    // Button 2 / keyboard X - hold to reverse the rollers slowly and spit the football out.
     m_driverController.b().whileTrue(m_intake.outtakeCommand());
-
-    // Button 3 / keyboard C - re-zero the pivot. Works while disabled, for the pit.
-    m_driverController.x().onTrue(m_intake.zeroPivotCommand());
 
     // Button 4 / keyboard V - SIM ONLY: hold a football against the rollers so the real detection
     // code has something real to detect. Deliberately requires no subsystem: requiring the Intake

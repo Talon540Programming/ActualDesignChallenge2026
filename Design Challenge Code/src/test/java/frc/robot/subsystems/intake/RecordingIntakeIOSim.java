@@ -8,11 +8,11 @@ package frc.robot.subsystems.intake;
  * The real {@link IntakeIOSim} physics, plus a record of the last thing the subsystem asked the IO
  * layer to do.
  *
- * <p>This exists because the interesting outputs of {@link Intake} -- which pivot slot it picked,
- * which roller mode it used -- only leave the subsystem through {@link IntakeIO} calls and through
- * AdvantageKit log fields. The {@code Logger} is a no-op in unit tests (it is never started), so the
- * IO boundary is the honest place to observe them. Asserting here also checks the thing that
- * actually matters on the real robot: what reaches the motor controller.
+ * <p>This exists because the interesting output of {@link Intake} -- which roller mode it used --
+ * only leaves the subsystem through {@link IntakeIO} calls and through AdvantageKit log fields. The
+ * {@code Logger} is a no-op in unit tests (it is never started), so the IO boundary is the honest
+ * place to observe it. Asserting here also checks the thing that actually matters on the real robot:
+ * what reaches the motor controller.
  */
 class RecordingIntakeIOSim extends IntakeIOSim {
 
@@ -36,17 +36,6 @@ class RecordingIntakeIOSim extends IntakeIOSim {
   /** Output from the last {@link #setRollerVoltage(double)}. */
   double lastRollerVolts = Double.NaN;
 
-  /** Target from the last {@link #setPivotAngle(double, boolean)}, already clamped by Intake. */
-  double lastPivotTargetDeg = Double.NaN;
-
-  /** {@code true} = Slot 1 (stiff), {@code false} = Slot 0 (gentle). */
-  boolean lastUseStiffSlot;
-
-  /** Counts the Slot 0 -> Slot 1 and Slot 1 -> Slot 0 flips, so a chattering handoff is visible. */
-  int slotChangeCount = 0;
-
-  private boolean pivotEverCommanded = false;
-
   @Override
   public void setRollerVelocity(double rpm) {
     lastRollerCommand = RollerCommand.VELOCITY;
@@ -65,16 +54,5 @@ class RecordingIntakeIOSim extends IntakeIOSim {
   public void stopRollers() {
     lastRollerCommand = RollerCommand.STOP;
     super.stopRollers();
-  }
-
-  @Override
-  public void setPivotAngle(double degrees, boolean useStiffSlot) {
-    if (pivotEverCommanded && useStiffSlot != lastUseStiffSlot) {
-      slotChangeCount++;
-    }
-    pivotEverCommanded = true;
-    lastPivotTargetDeg = degrees;
-    lastUseStiffSlot = useStiffSlot;
-    super.setPivotAngle(degrees, useStiffSlot);
   }
 }
