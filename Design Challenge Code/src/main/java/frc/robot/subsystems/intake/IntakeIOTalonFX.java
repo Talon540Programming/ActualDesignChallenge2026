@@ -18,8 +18,17 @@ import edu.wpi.first.units.measure.AngularVelocity;
 import edu.wpi.first.units.measure.Current;
 import edu.wpi.first.units.measure.Temperature;
 import edu.wpi.first.units.measure.Voltage;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
+import edu.wpi.first.wpilibj.DriverStation;
+import org.littletonrobotics.junction.Logger;
 
-/** Real intake hardware: one Kraken X44 on a TalonFX, using its built-in encoder. */
+/**
+ * Real intake hardware: one Kraken X44 on a TalonFX, using its built-in encoder.
+ *
+ * <p>No Phoenix Pro license, so nothing here may use Pro-only features (FOC, fused CANcoder, etc.).
+ * Using one without a license makes the motor refuse to run and sets Fault_UnlicensedFeatureInUse.
+ */
 public class IntakeIOTalonFX implements IntakeIO {
   private final TalonFX talon = new TalonFX(CAN_ID, new CANBus(CAN_BUS));
 
@@ -37,6 +46,8 @@ public class IntakeIOTalonFX implements IntakeIO {
   private final StatusSignal<Boolean> overTempFault = talon.getFault_DeviceTemp();
   private final StatusSignal<Boolean> undervoltageFault = talon.getFault_Undervoltage();
   private final StatusSignal<Boolean> bootDuringEnableFault = talon.getFault_BootDuringEnable();
+  private final StatusSignal<Boolean> unlicensedFeatureFault =
+      talon.getFault_UnlicensedFeatureInUse();
 
   /** Signals graphed during a run. */
   private final BaseStatusSignal[] fastSignals = {
@@ -53,14 +64,19 @@ public class IntakeIOTalonFX implements IntakeIO {
 
   /** Faults change rarely, so they update slower to save CAN bandwidth. */
   private final BaseStatusSignal[] faultSignals = {
-    hardwareFault, overTempFault, undervoltageFault, bootDuringEnableFault
+    hardwareFault, overTempFault, undervoltageFault, bootDuringEnableFault, unlicensedFeatureFault
   };
 
-  private final VoltageOut voltageRequest = new VoltageOut(0.0);
+  // FOC is on by default in Phoenix 6 and needs Phoenix Pro, so it must be turned off.
+  private final VoltageOut voltageRequest = new VoltageOut(0.0).withEnableFOC(false);
   private final NeutralOut neutralRequest = new NeutralOut();
 
   /** Kept so a new stator limit can be applied without resetting the other current-limit fields. */
   private final CurrentLimitsConfigs currentLimits;
+
+  // Shown in Elastic's Alerts widget (/SmartDashboard/Alerts).
+  private final Alert configFailedAlert =
+      new Alert("Intake motor config failed to apply", AlertType.kError);
 
   public IntakeIOTalonFX() {
     TalonFXConfiguration config = new TalonFXConfiguration();
@@ -74,9 +90,12 @@ public class IntakeIOTalonFX implements IntakeIO {
     // Velocity and position are reported in roller rotations, not motor rotations.
     config.Feedback.SensorToMechanismRatio = GEAR_RATIO;
 
-    for (int i = 0; i < 5; i++) {
-      if (talon.getConfigurator().apply(config, 0.25).isOK()) break;
+    StatusCode status = StatusCode.StatusCodeNotInitialized;
+    for (int i = 0; i < CONFIG_ATTEMPTS; i++) {
+      status = talon.getConfigurator().apply(config, CONFIG_TIMEOUT_SECS);
+      if (status.isOK()) break;
     }
+    reportConfigStatus("startup", status);
     currentLimits = config.CurrentLimits;
 
     BaseStatusSignal.setUpdateFrequencyForAll(50.0, fastSignals);
@@ -105,6 +124,7 @@ public class IntakeIOTalonFX implements IntakeIO {
     inputs.overTempFault = overTempFault.getValue();
     inputs.undervoltageFault = undervoltageFault.getValue();
     inputs.bootDuringEnableFault = bootDuringEnableFault.getValue();
+    inputs.unlicensedFeatureFault = unlicensedFeatureFault.getValue();
   }
 
   @Override
@@ -121,6 +141,32 @@ public class IntakeIOTalonFX implements IntakeIO {
   @Override
   public void setCurrentLimit(double amps) {
     currentLimits.StatorCurrentLimit = amps;
-    talon.getConfigurator().apply(currentLimits);
+    reportConfigStatus("current limit", talon.getConfigurator().apply(currentLimits));
+  }
+
+  /**
+   * Logs the result of a config apply and raises an alert if it failed, so a wrong CAN ID or an
+   * unplugged motor doesn't fail silently. On failure the motor keeps whatever config it had before.
+   */
+  private void reportConfigStatus(String what, StatusCode status) {
+    Logger.recordOutput("Intake/ConfigStatus", status.getName());
+    if (status.isOK()) {
+      configFailedAlert.set(false);
+      return;
+    }
+    String message =
+        "Intake motor (CAN ID "
+            + CAN_ID
+            + ", bus "
+            + CAN_BUS
+            + ") "
+            + what
+            + " config failed: "
+            + status.getName()
+            + " - "
+            + status.getDescription();
+    DriverStation.reportError(message, false);
+    configFailedAlert.setText(message);
+    configFailedAlert.set(true);
   }
 }

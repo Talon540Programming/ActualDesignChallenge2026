@@ -27,6 +27,8 @@ public interface IntakeIO {
     public boolean overTempFault = false;
     public boolean undervoltageFault = false;
     public boolean bootDuringEnableFault = false;
+    /** A Phoenix Pro feature (like FOC) was used without a license; the motor won't run. */
+    public boolean unlicensedFeatureFault = false;
   }
 
   /** Updates the set of loggable inputs. */

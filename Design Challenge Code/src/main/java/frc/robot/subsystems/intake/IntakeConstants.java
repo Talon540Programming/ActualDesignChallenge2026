@@ -11,7 +11,8 @@ public final class IntakeConstants {
   private IntakeConstants() {}
 
   // ---------------------------------------------------------------- Hardware
-  public static final int CAN_ID = 20; // TODO: set real ID in Phoenix Tuner X
+  // Bench test board ID. May change on the full robot.
+  public static final int CAN_ID = 0;
 
   /** "rio" for the roboRIO CAN bus. Change to the CANivore's name if the motor moves to one. */
   public static final String CAN_BUS = "rio";
@@ -29,6 +30,11 @@ public final class IntakeConstants {
   public static final double STATOR_LIMIT_MIN_AMPS = 20.0;
 
   public static final double STATOR_LIMIT_MAX_AMPS = 40.0;
+
+  /** How many times to try applying the TalonFX config at startup before raising an alert. */
+  public static final int CONFIG_ATTEMPTS = 5;
+
+  public static final double CONFIG_TIMEOUT_SECS = 0.25;
 
   /** Motor rotations per roller rotation. 1.0 = direct drive. */
   public static final double GEAR_RATIO = 1.0; // May change: CAD not final
@@ -51,10 +57,12 @@ public final class IntakeConstants {
 
   // ---------------------------------------------------------------- Simulation
   /**
-   * Total moment of inertia of both rollers about their axes. The placeholder value assumes two
-   * 1/2 in hex shafts, each with about four 2 in compliant wheels plus pulleys.
+   * Total moment of inertia of everything the one Kraken X44 spins (all five shafts on the side
+   * plate, linked by belts: compression rollers, star wheel roller and the others), referred to the
+   * compression roller. The placeholder value assumes two 1/2 in hex shafts, each with about four
+   * 2 in compliant wheels plus pulleys, so it is likely too low.
    */
-  // TODO: get real MOI from CAD
+  // TODO: get real MOI once the wheels, pulleys and belts are in the CAD
   public static final double ROLLER_MOI_KG_M2 = 0.0002; // May change: CAD not final
 
   // Pretend football, used only by IntakeIOSim to load the rollers so the current bump shows on
@@ -70,14 +78,25 @@ public final class IntakeConstants {
   public static final double SIM_FOOTBALL_ENGAGE_RPM = 100.0;
 
   // ---------------------------------------------------------------- Robot geometry (reference)
-  /** TODO: measure from CAD. */
-  public static final double ROLLER_DIAMETER_INCHES = 2.0; // May change: CAD not final
+  // From the final CAD (Onshape "Part Studio 2", side plate "Part 31"). Shaft holes are 1.125 in
+  // (1/2 in hex bearings). The compression pair is the top-middle shaft (28.75 in off the floor)
+  // and the bottom-front shaft (23.25 in off the floor), 5.77 in apart center to center. Wheels
+  // aren't modeled, so the wheel diameter comes from the CAD sketch circles.
 
-  /** Intake head angle, measured down from horizontal. TODO: measure from CAD. */
-  public static final double INTAKE_ANGLE_DEGREES = 45.0; // May change: CAD not final
+  /** Compression wheel diameter, from the CAD sketch circles. */
+  public static final double ROLLER_DIAMETER_INCHES = 2.0;
 
-  /** Gap between the two rollers. TODO: measure from CAD. */
-  public static final double ROLLER_GAP_INCHES = 3.5; // May change: CAD not final
+  /**
+   * Direction the ball travels between the compression rollers, measured up from horizontal into
+   * the robot. The roller pair is tilted 17.7 degrees from vertical.
+   */
+  public static final double INTAKE_ANGLE_DEGREES = 17.7;
+
+  /**
+   * Gap between the compression wheels: 5.77 in center distance minus two 1 in wheel radii. That
+   * squeezes the 4.2 in football by about 0.4 in.
+   */
+  public static final double ROLLER_GAP_INCHES = 3.77;
 
   // ---------------------------------------------------------------- Game geometry (fixed)
   public static final double PLATFORM_HEIGHT_INCHES = 24.0;

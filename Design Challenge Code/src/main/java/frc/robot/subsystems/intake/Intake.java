@@ -36,7 +36,12 @@ public class Intake extends SubsystemBase {
   // Shown in Elastic's Alerts widget (/SmartDashboard/Alerts).
   private final Alert disconnectedAlert =
       new Alert(
-          "Intake motor disconnected (CAN ID " + IntakeConstants.CAN_ID + ")", AlertType.kError);
+          "Intake motor disconnected (CAN ID "
+              + IntakeConstants.CAN_ID
+              + ", bus "
+              + IntakeConstants.CAN_BUS
+              + "): check wiring and CAN ID",
+          AlertType.kError);
   private final Alert faultAlert = new Alert("Intake motor fault", AlertType.kWarning);
 
   public Intake(IntakeIO io) {
@@ -77,6 +82,7 @@ public class Intake extends SubsystemBase {
     if (inputs.overTempFault) faults.add("over temperature");
     if (inputs.undervoltageFault) faults.add("undervoltage");
     if (inputs.bootDuringEnableFault) faults.add("rebooted while enabled");
+    if (inputs.unlicensedFeatureFault) faults.add("Phoenix Pro feature used without license");
     return faults.toString();
   }
 
