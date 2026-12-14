@@ -17,8 +17,19 @@ public final class IntakeConstants {
 
   // ===================== Gear + pulley ratios =====================
 
-  /** Motor rotations per roller rotation (motor -> roller shaft). */
-  public static final double ROLLER_GEAR_RATIO = 2.0; // TODO
+  /**
+   * Motor rotations per roller rotation (motor -> roller shaft).
+   *
+   * <p><b>TODO: SET BACK TO THE REAL GEAR RATIO BEFORE THE MECHANISM IS ASSEMBLED.</b> This is
+   * currently <b>1.0 for bench testing on a bare motor</b> with no gearbox attached, so that the
+   * RPM numbers in the logs are actual motor RPM. Leaving it at 1.0 once the gearbox is on will make
+   * every reported RPM wrong by the gear ratio, which in turn invalidates {@link #ROLLER_KV} and
+   * both ball-detection thresholds.
+   *
+   * <p>Measure it in the pit rather than trusting the CAD: turn the motor shaft exactly one
+   * revolution and count roller revolutions.
+   */
+  public static final double ROLLER_GEAR_RATIO = 1.0; // TODO bench value -- real ratio was ~2.0
 
   /** Roller-shaft rotations per FAST plate rotation = (plate teeth)/(driver teeth). Log only. */
   public static final double PLATE_FAST_PULLEY_RATIO = 1.0; // TODO
@@ -31,22 +42,30 @@ public final class IntakeConstants {
   /** "rio" for the roboRIO bus, or a CANivore name. */
   public static final String CAN_BUS_NAME = "rio"; // TODO
 
-  public static final int ROLLER_CAN_ID = 20; // TODO
+  public static final int ROLLER_CAN_ID = 0; // TODO matches the bench motor's factory-default ID
 
   // ===================== Roller setpoints =====================
 
   /**
    * Roller-shaft RPM while intaking. Positive must pull the ball IN.
    *
-   * <p>At {@link #ROLLER_GEAR_RATIO} = 2.0 the roller free-speeds near 2900 RPM, so 1800 is about
-   * 62% of free speed -- roughly 4.8 m/s of surface speed on 2" compliant wheels. That fraction is
-   * chosen deliberately: it leaves both torque headroom and, more importantly, several volts of
-   * headroom under the 12 V rail for the voltage half of ball detection to show up in.
+   * <p><b>TODO: 300 is a deliberately slow FIRST-TEST value for a bare bench motor</b>, not a
+   * working setpoint. Raise it from Elastic once direction and wiring are confirmed.
+   *
+   * <p>The design value is 1800: at a real 2:1 gear ratio the roller free-speeds near 2900 RPM, so
+   * 1800 is about 62% of free speed -- roughly 4.8 m/s of surface speed on 2" compliant wheels. That
+   * fraction leaves both torque headroom and, more importantly, several volts of headroom under the
+   * 12 V rail for the voltage half of ball detection to show up in. At 300 RPM there is no such
+   * headroom, so ball detection will not fire; see BALL_DETECT_VOLTS_THRESHOLD.
    */
-  public static final double ROLLER_INTAKE_RPM = 1800.0; // TODO
+  public static final double ROLLER_INTAKE_RPM = 300.0; // TODO first-test value; design value 1800
 
-  /** Roller-shaft RPM magnitude while ejecting; the subsystem applies the sign. Deliberately slow. */
-  public static final double ROLLER_OUTTAKE_RPM = 900.0; // TODO
+  /**
+   * Roller-shaft RPM magnitude while ejecting; the subsystem applies the sign. Deliberately slow.
+   *
+   * <p><b>TODO: 200 is a first-test value</b>; the design value is 900, i.e. half the intake speed.
+   */
+  public static final double ROLLER_OUTTAKE_RPM = 200.0; // TODO first-test value; design value 900
 
   /** Small voltage squeezing a captured ball while HOLDING. 0 = just coast. */
   public static final double ROLLER_HOLD_VOLTS = 0.75; // TODO
@@ -107,10 +126,23 @@ public final class IntakeConstants {
 
   /**
    * Volts per roller rotation/s. Because {@code Feedback.SensorToMechanismRatio} is set to {@link
-   * #ROLLER_GEAR_RATIO}, this must be in ROLLER-shaft units, not motor units: a Kraken X60 FOC
-   * free-speeds near 5800 RPM, which is 2900 RPM = 48.3 rot/s at the roller, so 12 / 48.3 = 0.248.
+   * #ROLLER_GEAR_RATIO}, this must be in ROLLER-shaft units, not motor units.
+   *
+   * <p><b>TODO: RECALCULATE WHEN THE REAL GEARBOX GOES ON.</b> This value is paired with {@link
+   * #ROLLER_GEAR_RATIO} and is wrong the moment that changes. The formula is
+   * {@code 12 / (5800 / 60 / ROLLER_GEAR_RATIO)}, i.e. 12 V divided by the roller's free speed in
+   * rot/s:
+   *
+   * <ul>
+   *   <li>bench, 1:1 -- roller free speed 5800 RPM = 96.7 rot/s, so 12 / 96.7 = <b>0.124</b>
+   *   <li>design, 2:1 -- roller free speed 2900 RPM = 48.3 rot/s, so 12 / 48.3 = 0.248
+   * </ul>
+   *
+   * <p>Getting this wrong is not subtle: too high and the feedforward demands more voltage than the
+   * setpoint needs, and since {@link #ROLLER_KI} is 0 nothing trims it out, so the rollers overshoot
+   * and sit there.
    */
-  public static final double ROLLER_KV = 0.248; // TODO confirm with a sysid or kV measurement
+  public static final double ROLLER_KV = 0.124; // TODO bench 1:1 value; 2:1 would be 0.248
 
   // ===================== Simulation =====================
 
